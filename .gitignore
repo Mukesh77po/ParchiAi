@@ -4,6 +4,8 @@ __pycache__/
 *.py[cod]
 out/*.sqlite*
 out/ingestion_cost.json
+out/routing_events.jsonl
+out/context_metrics.jsonl
 out/chroma/
 out/model_cache/
 .venv/

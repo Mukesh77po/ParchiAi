@@ -57,9 +57,30 @@ def _estimate_tokens(messages: Iterable[dict[str, Any]]) -> int:
 
 def _model_name(model_ref: str | dict[str, Any] | None) -> str:
     if isinstance(model_ref, dict):
-        return str(model_ref.get("model") or model_ref.get("ref") or "")
+        configured = model_ref.get("model")
+        if configured and str(configured).upper() != "TBD":
+            return str(configured)
+        model_ref = str(model_ref.get("ref") or "")
     if model_ref and model_ref not in {"small", "large"}:
-        return str(model_ref)
+        try:
+            pricing = load_pricing(enforce=False)
+            models = pricing.get("models", {})
+            if model_ref not in models:
+                return str(model_ref)
+            alias = str(model_ref)
+            visited: set[str] = set()
+            while alias in models and isinstance(models[alias], dict) and "ref" in models[alias]:
+                if alias in visited:
+                    return ""
+                visited.add(alias)
+                alias = str(models[alias]["ref"])
+            configured_model = models.get(alias, {}).get("model")
+            if configured_model and str(configured_model).upper() != "TBD":
+                return str(configured_model)
+            env_key = "LARGE_MODEL" if alias == "large" else f"{alias.upper()}_MODEL"
+            return os.getenv(env_key, "")
+        except (OSError, ValueError):
+            return ""
     env_name = "SMALL_MODEL" if model_ref == "small" else "LARGE_MODEL"
     configured = os.getenv(env_name)
     if configured:
@@ -67,7 +88,10 @@ def _model_name(model_ref: str | dict[str, Any] | None) -> str:
     try:
         pricing = load_pricing(enforce=False)
         model = pricing.get("models", {}).get(str(model_ref or "large"), {})
-        return str(model.get("model") or "")
+        configured_model = model.get("model") if isinstance(model, dict) else None
+        if configured_model and str(configured_model).upper() != "TBD":
+            return str(configured_model)
+        return ""
     except (OSError, ValueError):
         return ""
 

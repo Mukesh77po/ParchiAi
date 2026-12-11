@@ -15,6 +15,23 @@ from ParchiAi.ingest import _collection_name
 _persist_dir: Path = Path(os.getenv("PARCHIAI_CHROMA_PATH", ROOT / "out" / "chroma"))
 _collections: dict[str, Any] = {}
 LOW_CONFIDENCE_THRESHOLD = 0.35
+_QUERY_GENERIC = {
+    "a", "an", "and", "are", "as", "at", "be", "been", "business", "busines",
+    "by", "can", "claim", "company", "cost", "do", "does", "employee", "expense",
+    "expenses", "for", "from", "get", "give", "have", "how", "i", "in", "is",
+    "it", "limit", "maximum", "may", "me", "my", "need", "of", "on", "or",
+    "our", "per", "policy", "reimburse", "reimburs", "reimbursement", "should",
+    "the", "their", "this", "to", "trip", "use", "what", "when", "which", "with",
+    "would", "year", "annual", "daily", "night", "hotel", "room", "tier", "city",
+    "travel", "travell", "airfare", "amount", "cap", "grade", "northwind",
+}
+
+
+def _specific_query_terms(query: str) -> set[str]:
+    return {
+        term for term in _normalized_terms(query)
+        if len(term) >= 3 and term not in _QUERY_GENERIC and not term.isdigit()
+    }
 
 
 def configure_retriever(persist_dir: str | Path | None = None) -> None:
@@ -61,7 +78,9 @@ def retrieve(query: str, policy_version: str, top_k: int, ledger) -> list[Chunk]
         return []
     result = collection.query(
         query_embeddings=[query_vector],
-        n_results=min(top_k, count),
+        # Dense over-fetch followed by hybrid ranking avoids dropping a
+        # policy section just outside Chroma's vector-only top-k.
+        n_results=min(max(top_k * 4, top_k), count),
         where={"policy_version": policy_version},
         include=["documents", "metadatas", "distances"],
     )
@@ -88,16 +107,39 @@ def retrieve(query: str, policy_version: str, top_k: int, ledger) -> list[Chunk]
             # while retaining Chroma's vector similarity as the primary signal.
             chunk.score = 0.65 * float(chunk.score or 0.0) + 0.35 * lexical
         chunks.sort(key=lambda item: float(item.score or 0.0), reverse=True)
+    chunks = chunks[:top_k]
     best_score = chunks[0].score if chunks else None
-    low_confidence = best_score is None or best_score < LOW_CONFIDENCE_THRESHOLD
+    best_document_terms = set(_normalized_terms(chunks[0].text)) if chunks else set()
+    missing_specific_terms = sorted(
+        _specific_query_terms(query) - best_document_terms
+    )
+    low_confidence = (
+        best_score is None
+        or best_score < LOW_CONFIDENCE_THRESHOLD
+    )
     if ledger is not None:
         ledger.last_signals["retrieve_low_confidence"] = low_confidence
+        ledger.last_signals["missing_specific_terms"] = missing_specific_terms
+        if low_confidence:
+            ledger.last_signals["nearest_sections"] = [
+                {
+                    "file": chunk.metadata.get("file"),
+                    "doc_id": chunk.metadata.get("doc_id"),
+                    "section_number": chunk.metadata.get("section_number"),
+                    "score": chunk.score,
+                }
+                for chunk in chunks[:3]
+            ]
         ledger.record(
             "retrieve",
             units=0,
             unit_name="chunks",
             token_source="n/a",
-            meta={"low_confidence": low_confidence, "best_score": best_score},
+            meta={
+                "low_confidence": low_confidence,
+                "best_score": best_score,
+                "missing_specific_terms": missing_specific_terms,
+            },
         )
     if low_confidence:
         return []
