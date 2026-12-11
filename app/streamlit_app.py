@@ -2,14 +2,24 @@
 from __future__ import annotations
 
 import html
+import json
 import os
+import sys
 import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
 
 import httpx
 import streamlit as st
+from ParchiAi.types import fmt_money
 
 
 API_URL = os.getenv("PARCHIAI_API_URL", "http://127.0.0.1:8000").rstrip("/")
+OUT_DIR = ROOT / "out"
 CITY_OPTIONS = [
     "Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune",
     "Kolkata", "Ahmedabad", "Jaipur", "Lucknow", "Kochi", "Indore",
@@ -21,6 +31,26 @@ def _request(method: str, path: str, **kwargs):
         response = client.request(method, f"{API_URL}{path}", **kwargs)
     response.raise_for_status()
     return response.json()
+
+
+def _read_output_json(filename: str) -> dict | None:
+    path = OUT_DIR / filename
+    if not path.exists():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else None
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _display_cost(report: dict, inr_key: str, usd_key: str) -> str:
+    if not report.get("pricing_reportable"):
+        return "TBD"
+    inr, usd = report.get(inr_key), report.get(usd_key)
+    if not isinstance(inr, (int, float)) or not isinstance(usd, (int, float)):
+        return "TBD"
+    return fmt_money(float(inr), float(usd))
 
 
 def _stage_bar(stage_costs: list[dict]) -> str:
@@ -218,14 +248,91 @@ with chat_tab:
 
 with evidence_tab:
     st.subheader("Evidence")
-    st.caption("Evidence panels are reserved for Round 3 reports.")
+    optimized_eval = _read_output_json("eval_optimized.json")
+    report_path = OUT_DIR / "cost_report.md"
+    ablation_data = _read_output_json("ablation.json")
+    cache_curve_data = _read_output_json("cache_curve.json")
+    if optimized_eval and not optimized_eval.get("eval_frozen"):
+        st.warning("Evaluation output is not tied to the approved frozen checksum.")
+    if optimized_eval and optimized_eval.get("llm_mode") == "fake":
+        st.warning("FakeLLM/Fake-stage evaluation is test-only, not product accuracy evidence.")
+    if not optimized_eval:
+        st.caption("No `out/eval_optimized.json` found; unavailable values remain TBD.")
     first, second = st.columns(2)
     third, fourth = st.columns(2)
     with first:
-        st.info("Cost by stage — not built yet")
+        st.markdown("#### Cost by stage")
+        stage_totals = (optimized_eval or {}).get("stage_totals") or {}
+        if stage_totals:
+            rows = []
+            for stage, values in stage_totals.items():
+                rows.append({
+                    "stage": stage,
+                    "cost": (
+                        fmt_money(values["cost_inr"], values["cost_usd"])
+                        if isinstance(values.get("cost_inr"), (int, float))
+                        and isinstance(values.get("cost_usd"), (int, float))
+                        and optimized_eval.get("pricing_reportable")
+                        else "TBD"
+                    ),
+                    "rows": values.get("rows", 0),
+                    "input_tokens": values.get("input_tokens", 0),
+                    "output_tokens": values.get("output_tokens", 0),
+                })
+            st.dataframe(rows, hide_index=True, width="stretch")
+        else:
+            st.info("TBD — run an evaluation to populate stage data.")
     with second:
-        st.info("Headline numbers — not built yet")
+        st.markdown("#### Headline numbers")
+        if report_path.exists():
+            st.markdown(report_path.read_text(encoding="utf-8"))
+        else:
+            st.info("TBD — `out/cost_report.md` has not been generated.")
     with third:
-        st.info("Ablation comparison — not built yet")
+        st.markdown("#### Ablation comparison")
+        rows = (ablation_data or {}).get("ablations") or []
+        if rows:
+            st.dataframe(
+                [
+                    {
+                        "ablation": row.get("ablation"),
+                        "marginal saving": row.get("marginal_saving_vs_optimized_display", "TBD"),
+                        "accuracy delta": row.get("accuracy_delta_display", "TBD"),
+                    }
+                    for row in rows
+                ],
+                hide_index=True,
+                width="stretch",
+            )
+        else:
+            st.info("TBD — `out/ablation.json` has not been generated.")
+        if cache_curve_data:
+            st.caption(cache_curve_data.get("paraphrase_pair_caveat", ""))
+            curve_svg = OUT_DIR / "cache_curve.svg"
+            if curve_svg.exists():
+                st.image(str(curve_svg), caption="Cache threshold sweep")
     with fourth:
-        st.info("Accuracy by question type — not built yet")
+        st.markdown("#### Accuracy by question type")
+        by_type = (optimized_eval or {}).get("aggregate", {}).get("by_type") or {}
+        if by_type:
+            quality_reportable = bool(
+                optimized_eval.get("eval_frozen")
+                and optimized_eval.get("llm_mode") in {"live", "replay"}
+            )
+            st.dataframe(
+                [
+                    {
+                        "type": kind,
+                        "accuracy": (
+                            f"{stats.get('correct', 0) / stats['count']:.1%}"
+                            if quality_reportable and stats.get("count") else "TBD"
+                        ),
+                        "questions": stats.get("count", 0),
+                    }
+                    for kind, stats in by_type.items()
+                ],
+                hide_index=True,
+                width="stretch",
+            )
+        else:
+            st.info("TBD — run the frozen-set evaluation to populate accuracy.")

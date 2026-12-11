@@ -81,6 +81,7 @@ def _chunk(text: str, filename: str, section: str, chunk_id: str) -> Chunk:
 
 
 def retrieve(query, policy_version, top_k, ledger):
+    _record(ledger, "embed_query")
     _record(ledger, "retrieve", meta={"fake": True})
     lowered = query.casefold()
     if "pet" in lowered or "traffic fine" in lowered:
@@ -186,6 +187,21 @@ def generate(bundle, model_ref, ledger):
 
 def check(answer, bundle, ledger):
     _record(ledger, "verify")
+    if bundle.meta.get("low_confidence") or not bundle.chunks:
+        nearest = bundle.meta.get("nearest_sections") or []
+        citations = [
+            str(item).strip("[]") if not isinstance(item, dict)
+            else f"{item.get('file', item.get('doc_id', 'policy'))} §{item.get('section_number', 'unknown')}"
+            for item in nearest
+        ]
+        rendered = "; ".join(f"[{citation}]" for citation in citations)
+        return VerifyResult(
+            answer=f"Not covered in the current policy (v1.0). Nearest sections: {rendered}.",
+            citations=citations,
+            refused=True,
+            passed=True,
+            reasons=["low_retrieval_confidence"],
+        )
     citations = list(bundle.meta.get("citations") or [])
     valid = bool(citations) and all(
         f"[{citation}]" in answer for citation in citations
@@ -199,7 +215,9 @@ def check(answer, bundle, ledger):
     )
 
 
-def fake_stages(*, cache_module=None, retrieve_fn=None, generate_fn=None):
+def fake_stages(
+    *, cache_module=None, retrieve_fn=None, generate_fn=None, verify_fn=None
+):
     """Return an injectable namespace; cache defaults to the real local backend."""
     cache_module = cache_module or cache
     return SimpleNamespace(
@@ -210,5 +228,5 @@ def fake_stages(*, cache_module=None, retrieve_fn=None, generate_fn=None):
         context=SimpleNamespace(assemble=assemble),
         route=SimpleNamespace(decide=decide),
         generate=SimpleNamespace(generate=generate_fn or generate),
-        verify=SimpleNamespace(check=check),
+        verify=SimpleNamespace(check=verify_fn or check),
     )
