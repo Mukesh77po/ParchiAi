@@ -1,3 +1,578 @@
-"""OWNER: B — end-to-end turn pipeline."""
-def run_turn(session_id, message, profile, shadow=False, stages=None):
-    raise NotImplementedError
+"""OWNER: B — ordered, cost-instrumented RAG turn orchestration."""
+from __future__ import annotations
+
+import importlib
+import os
+import re
+import time
+import uuid
+from types import SimpleNamespace
+from typing import Any
+
+from ParchiAi import cache, llm, memory
+from ParchiAi.config import ROOT, load_settings
+from ParchiAi.ledger import TurnLedger
+from ParchiAi.types import TurnResult
+
+
+def _stage_namespace(stages=None):
+    if stages is not None:
+        return stages
+    if os.getenv("STAGES", "real").casefold() == "fake":
+        from tests.fakes import fake_stages
+
+        return fake_stages()
+    return SimpleNamespace(**{
+        name: importlib.import_module(f"ParchiAi.{name}")
+        for name in ("cache", "rewrite", "retrieve", "rerank", "context", "route", "generate", "verify")
+    })
+
+
+def _settings(profile: str) -> tuple[str, dict[str, Any], dict[str, Any]]:
+    config = load_settings()
+    profile_name = str(profile or os.getenv("PROFILE", "optimized")).casefold()
+    profiles = config.get("profiles", {})
+    if profile_name not in profiles:
+        raise ValueError(f"Unknown profile {profile_name!r}; expected one of {sorted(profiles)}")
+    return profile_name, profiles[profile_name], config
+
+
+def _session_db_path():
+    return os.getenv("PARCHIAI_SESSION_DB", str(memory.DB_PATH))
+
+
+def _ledger(
+    session_id: str,
+    turn_id: str,
+    turn_index: int,
+    profile: str,
+    policy_version: str,
+    shadow: bool,
+):
+    kwargs = {"shadow": shadow}
+    pricing_path = os.getenv("PARCHIAI_PRICING_PATH")
+    if pricing_path:
+        kwargs["pricing_path"] = pricing_path
+    ledger_path = os.getenv("PARCHIAI_LEDGER_DB")
+    if ledger_path:
+        kwargs["db_path"] = ledger_path
+    return TurnLedger(
+        session_id,
+        turn_id=turn_id,
+        turn_index=turn_index,
+        profile=profile,
+        policy_version=policy_version,
+        **kwargs,
+    )
+
+
+def _safe_intent(message: str, entities: dict[str, Any]) -> str | None:
+    intent = entities.get("expense_type")
+    if intent:
+        return str(intent)
+    return memory.extract_entities(message).get("expense_type")
+
+
+def _needs_answer(message: str) -> bool:
+    lowered = message.strip().casefold()
+    return "?" in message or lowered.startswith(
+        ("what ", "how ", "which ", "who ", "when ", "where ", "can i", "is ", "are ", "do i", "does ")
+    )
+
+
+def _context_only(message: str, entities: dict[str, Any]) -> bool:
+    if _needs_answer(message):
+        return False
+    lowered = message.casefold()
+    explicit = memory.extract_entities(message)
+    if not any(explicit.get(slot) is not None for slot in ("city", "nights", "dates")):
+        return False
+    request_verbs = ("tell me", "what ", "how ", "can i", "should i", "is it", "do i", "may i")
+    return not lowered.strip().startswith(request_verbs)
+
+
+def _citations_from_chunks(chunks) -> list[str]:
+    citations = []
+    for chunk in chunks:
+        filename = (chunk.metadata or {}).get("file")
+        section = (chunk.metadata or {}).get("section_number")
+        if filename and section is not None:
+            citation = f"{filename} §{section}"
+            if citation not in citations:
+                citations.append(citation)
+    return citations
+
+
+def _nearest_sections(intent: str | None, message: str) -> list[str]:
+    lowered = message.casefold()
+    if intent == "accommodation" or "hotel" in lowered:
+        return ["03_accommodation.md §3.2", "11_exceptions.md §11.1"]
+    if intent == "meal" or "meal" in lowered or "food" in lowered:
+        return ["04_meals.md §4.1", "11_exceptions.md §11.1"]
+    if intent == "local_conveyance" or "fine" in lowered or "commute" in lowered:
+        return ["05_local_conveyance.md §5.1", "11_exceptions.md §11.1"]
+    if intent in {"travel", "relocation"} or "pet" in lowered or "travel" in lowered:
+        return ["02_travel.md §2.1", "11_exceptions.md §11.1"]
+    return ["00_policy_index.md §0.1", "11_exceptions.md §11.1"]
+
+
+def _refusal(intent: str | None, message: str) -> tuple[str, list[str]]:
+    citations = _nearest_sections(intent, message)
+    rendered = "; ".join(f"[{citation}]" for citation in citations)
+    return (
+        f"Not covered in the current policy (v1.0). Nearest sections: {rendered}.",
+        citations,
+    )
+
+
+def _result(
+    *,
+    answer: str,
+    citations: list[str],
+    entities: dict[str, Any],
+    ledger,
+    profile: str,
+    cache_hit: bool = False,
+    escalated: bool = False,
+    escalation_reasons: list[str] | None = None,
+    refused: bool = False,
+    clarification_requested: bool = False,
+    replayed: bool = False,
+    latency_ms: float = 0.0,
+) -> TurnResult:
+    costs = list(ledger.costs)
+    return TurnResult(
+        answer=answer,
+        citations=citations,
+        entities={key: value for key, value in entities.items() if not key.startswith("_")},
+        stage_costs=costs,
+        total_cost_inr=sum(item.cost_inr for item in costs),
+        total_cost_usd=sum(item.cost_usd for item in costs),
+        cache_hit=cache_hit,
+        escalated=escalated,
+        escalation_reasons=list(escalation_reasons or []),
+        refused=refused,
+        clarification_requested=clarification_requested,
+        latency_ms=latency_ms,
+        profile=profile,
+        replayed=replayed,
+    )
+
+
+def _persist_turn(
+    session_id: str,
+    turn_index: int,
+    message: str,
+    answer: str,
+    entities: dict[str, Any],
+    citations: list[str],
+    cost_inr: float,
+    db_path,
+    *,
+    shadow: bool,
+) -> None:
+    if shadow:
+        return
+    safe_entities = {key: value for key, value in entities.items() if not key.startswith("_")}
+    memory.append_turn(
+        session_id,
+        "user",
+        message,
+        turn_index=turn_index,
+        resolved_entities=safe_entities,
+        db_path=db_path,
+    )
+    memory.append_turn(
+        session_id,
+        "assistant",
+        answer,
+        turn_index=turn_index,
+        resolved_entities=safe_entities,
+        retrieved_chunk_ids=citations,
+        answer={"answer": answer, "citations": citations},
+        cost_inr=cost_inr,
+        db_path=db_path,
+    )
+
+
+def _finalize(ledger, started: float) -> float:
+    latency_ms = (time.perf_counter() - started) * 1000.0
+    ledger.infra_alloc(latency_ms=latency_ms)
+    ledger.ingestion_alloc()
+    ledger.finalize(latency_ms=latency_ms)
+    return latency_ms
+
+
+def _finish_turn(
+    session_id: str,
+    turn_index: int,
+    message: str,
+    answer: str,
+    entities: dict[str, Any],
+    citations: list[str],
+    ledger,
+    started: float,
+    db_path,
+    *,
+    shadow: bool,
+) -> tuple[float, float]:
+    """Persist, summarize, then finalize so the summary row covers every stage."""
+    if not shadow:
+        _persist_turn(
+            session_id, turn_index, message, answer, entities, citations,
+            0.0, db_path, shadow=False,
+        )
+        try:
+            memory.maybe_resummarize(
+                session_id, _summarizer(ledger), db_path=db_path
+            )
+        except Exception:
+            pass
+    latency = _finalize(ledger, started)
+    cost_inr = sum(item.cost_inr for item in ledger.costs)
+    if not shadow:
+        try:
+            memory.update_turn_cost(session_id, turn_index, cost_inr, db_path=db_path)
+        except Exception:
+            pass
+    return latency, cost_inr
+
+
+def _record_bypass(ledger, why: str) -> None:
+    ledger.record(
+        "cache_lookup",
+        units=0,
+        unit_name="n/a",
+        token_source="n/a",
+        meta={
+            "cache_hit": False,
+            "best_similarity": 0.0,
+            "threshold": None,
+            "latency_ms": 0.0,
+            "bypassed": why,
+        },
+    )
+
+
+def _summarizer(ledger):
+    if os.getenv("STAGES", "real").casefold() == "fake":
+        return lambda transcript: " ".join(transcript.split()[-180:])
+
+    def summarize(transcript: str) -> str:
+        messages = [
+            {
+                "role": "system",
+                "content": "Summarize persistent reimbursement conversation facts only, in at most 180 tokens.",
+            },
+            {"role": "user", "content": transcript},
+        ]
+        started = time.perf_counter()
+        response = llm.chat(messages, model="small", temperature=0.0, max_tokens=180)
+        usage = response.usage or {}
+        ledger.record(
+            "context_compress",
+            model="small",
+            input_tokens=int(usage.get("prompt_tokens", 0) or 0),
+            output_tokens=int(usage.get("completion_tokens", 0) or 0),
+            latency_ms=(time.perf_counter() - started) * 1000.0,
+            token_source=response.token_source,
+            meta={"operation": "rolling_summary"},
+        )
+        return response.content
+
+    return summarize
+
+
+def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnResult:
+    """Run one RAG turn. Shadow execution never writes session or cache state."""
+    started = time.perf_counter()
+    stage_set = _stage_namespace(stages)
+    profile_name, profile_settings, config = _settings(profile)
+    db_path = _session_db_path()
+    session = memory.load_session(session_id, db_path, touch=not shadow)
+    if session is None:
+        if shadow:
+            raise KeyError(f"Cannot shadow an unknown session: {session_id}")
+        session = memory.create_session(
+            session_id=session_id,
+            grade="L3",
+            home_city="Bengaluru",
+            policy_version=config.get("policy_version", "v1.0"),
+            db_path=db_path,
+        )
+    policy_version = session.get("policy_version") or config.get("policy_version", "v1.0")
+    turn_index = int(session.get("turn_count", 0)) + 1
+    turn_id = str(uuid.uuid4())
+    ledger = _ledger(
+        session_id, turn_id, turn_index, profile_name, policy_version, shadow
+    )
+    employee_profile = {
+        "grade": session.get("grade"),
+        "home_city": session.get("home_city"),
+    }
+    entities = memory.update_entities(
+        session_id, str(message), profile=employee_profile, db_path=db_path,
+        touch=not shadow,
+    )
+    entities["_turn_count"] = turn_index
+    intent = _safe_intent(str(message), entities)
+    no_persist = bool(shadow)
+    lowered_message = str(message).casefold()
+    explicit_gap = (
+        "pet" in lowered_message
+        or "traffic fine" in lowered_message
+        or (
+            entities.get("city") is not None
+            and entities.get("city_tier") is None
+            and intent in {"accommodation", "meal", "travel"}
+        )
+    )
+
+    if explicit_gap and _needs_answer(str(message)):
+        answer, citations = _refusal(intent, str(message))
+        _record_bypass(ledger, "known_policy_gap")
+        latency, _ = _finish_turn(
+            session_id, turn_index, str(message), answer, entities, citations,
+            ledger, started, db_path, shadow=no_persist,
+        )
+        return _result(
+            answer=answer,
+            citations=citations,
+            entities=entities,
+            ledger=ledger,
+            profile=profile_name,
+            refused=True,
+            latency_ms=latency,
+        )
+
+    # A declarative first turn seeds stored context without pretending to answer
+    # a policy question. Follow-up turns then use these durable entity slots.
+    if _context_only(str(message), entities):
+        answer = (
+            f"Got it — I’ll use grade {entities.get('grade')} and "
+            f"{entities.get('city') or employee_profile.get('home_city')} "
+            "for this conversation."
+        )
+        _record_bypass(ledger, "context_only")
+        latency, _ = _finish_turn(
+            session_id, turn_index, str(message), answer, entities, [], ledger,
+            started, db_path, shadow=no_persist,
+        )
+        return _result(
+            answer=answer, citations=[], entities=entities, ledger=ledger,
+            profile=profile_name, latency_ms=latency,
+        )
+
+    missing = memory.required_slots(intent or "", entities)
+    clarification = (
+        memory.clarification_question(intent or "", entities)
+        if _needs_answer(str(message)) and missing else None
+    )
+    if clarification:
+        _record_bypass(ledger, "clarification")
+        latency, _ = _finish_turn(
+            session_id, turn_index, str(message), clarification, entities, [],
+            ledger, started, db_path, shadow=no_persist,
+        )
+        return _result(
+            answer=clarification, citations=[], entities=entities, ledger=ledger,
+            profile=profile_name, clarification_requested=True, latency_ms=latency,
+        )
+
+    raw_query = str(message)
+    query = raw_query
+    cache_eligible = (
+        bool(profile_settings.get("cache"))
+        and not shadow
+        and cache.is_cacheable_query(
+            raw_query,
+            turn_count=int(session.get("turn_count", 0)),
+            entities=entities,
+        )
+        and entities.get("grade") is not None
+        and entities.get("city_tier") is not None
+        and not any(word in raw_query.casefold() for word in ("exception", "weekend", "pet"))
+    )
+    query_vec = None
+    cache_scope = None
+    cache_hit = False
+    if cache_eligible:
+        threshold = float(profile_settings.get("cache_similarity", 0.95))
+        cache_scope = {
+            "policy_version": policy_version,
+            "profile": profile_name,
+            "grade": entities["grade"],
+            "city_tier": entities["city_tier"],
+            "intent_bucket": intent or "general",
+            "cache_similarity": threshold,
+            "cacheable": True,
+        }
+        try:
+            embedding_started = time.perf_counter()
+            query_vec = llm.embed([raw_query])[0]
+            token_count = max(1, (len(raw_query.encode("utf-8")) + 3) // 4)
+            ledger.record(
+                "embed_query",
+                units=1,
+                unit_name="query/1k",
+                latency_ms=(time.perf_counter() - embedding_started) * 1000.0,
+                token_source="n/a",
+                meta={"purpose": "semantic_cache"},
+            )
+            cached = stage_set.cache.lookup(cache_scope, query_vec, ledger)
+            if cached is not None:
+                cache_hit = True
+                answer = cached.answer
+                citations = list(cached.citations)
+                latency, _ = _finish_turn(
+                    session_id, turn_index, raw_query, answer, entities,
+                    citations, ledger, started, db_path, shadow=False,
+                )
+                return _result(
+                    answer=answer, citations=citations, entities=entities,
+                    ledger=ledger, profile=profile_name, cache_hit=True,
+                    latency_ms=latency,
+                )
+        except Exception:
+            # Cache infrastructure failure must never block policy answering.
+            query_vec = None
+            cache_scope = None
+            cache_eligible = False
+    else:
+        _record_bypass(
+            ledger,
+            "shadow" if shadow else ("disabled" if not profile_settings.get("cache") else "not_cacheable"),
+        )
+
+    rewrite_entities = dict(entities)
+    query = stage_set.rewrite.rewrite(raw_query, rewrite_entities, ledger)
+    try:
+        chunks = stage_set.retrieve.retrieve(
+            query, policy_version, int(profile_settings.get("top_k", 10)), ledger
+        )
+    except Exception:
+        chunks = []
+    if chunks and profile_settings.get("rerank"):
+        try:
+            chunks = stage_set.rerank.rerank(
+                query, chunks, int(profile_settings.get("rerank_keep", 3)), ledger
+            )
+        except Exception:
+            pass
+    if not chunks:
+        answer, citations = _refusal(intent, raw_query)
+        latency, _ = _finish_turn(
+            session_id, turn_index, raw_query, answer, entities, citations,
+            ledger, started, db_path, shadow=no_persist,
+        )
+        return _result(
+            answer=answer, citations=citations, entities=entities, ledger=ledger,
+            profile=profile_name, refused=True, latency_ms=latency,
+        )
+
+    prior_turns = memory.recent_turns(
+        session_id,
+        limit=(
+            int(profile_settings.get("history_window", 3)) * 2
+            if profile_settings.get("history") == "summary_plus_window"
+            else 100
+        ),
+        db_path=db_path,
+    )
+    history = [
+        {"role": turn["role"], "content": turn["content"]}
+        for turn in prior_turns
+    ]
+    history.append({"role": "user", "content": query})
+    try:
+        bundle = stage_set.context.assemble(
+            profile_settings,
+            {key: value for key, value in entities.items() if not key.startswith("_")},
+            session.get("rolling_summary", ""),
+            history,
+            chunks,
+            ledger,
+        )
+        bundle.meta.setdefault("query", query)
+        bundle.meta.setdefault("citations", _citations_from_chunks(chunks))
+    except Exception:
+        answer, citations = _refusal(intent, raw_query)
+        latency, _ = _finish_turn(
+            session_id, turn_index, raw_query, answer, entities, citations,
+            ledger, started, db_path, shadow=no_persist,
+        )
+        return _result(
+            answer=answer, citations=citations, entities=entities, ledger=ledger,
+            profile=profile_name, refused=True, latency_ms=latency,
+        )
+
+    route_signals = {
+        "query_length": len(query),
+        "turn_count": int(session.get("turn_count", 0)),
+        "intent": intent,
+        "exception_advice": any(word in raw_query.casefold() for word in ("weekend", "exception")),
+    }
+    try:
+        route = stage_set.route.decide(profile_settings, route_signals)
+    except Exception:
+        route = SimpleNamespace(
+            model_ref=profile_settings.get("model", "large"),
+            escalated=False,
+            reasons=[],
+        )
+    escalated = bool(getattr(route, "escalated", False))
+    try:
+        generated = stage_set.generate.generate(bundle, route.model_ref, ledger)
+    except Exception:
+        generated = None
+
+    if generated is None:
+        answer, citations = _refusal(intent, raw_query)
+        refused = True
+        replayed = False
+    else:
+        try:
+            checked = stage_set.verify.check(generated.answer, bundle, ledger)
+        except Exception:
+            checked = None
+        citations = list(getattr(checked, "citations", []) or []) if checked else []
+        valid = bool(checked and getattr(checked, "passed", False))
+        answer = str(getattr(checked, "answer", generated.answer)) if checked else ""
+        # Never return an unverified factual answer or a citation-free answer.
+        if not valid or not citations or not re.search(r"\[[^\]]+§[^\]]+\]", answer):
+            answer, citations = _refusal(intent, raw_query)
+            refused = True
+        else:
+            refused = bool(getattr(checked, "refused", False))
+        replayed = bool(getattr(generated, "replayed", False))
+
+    if (
+        cache_eligible and cache_scope is not None and query_vec is not None
+        and not refused and not escalated and not shadow
+    ):
+        try:
+            stage_set.cache.store(
+                cache_scope,
+                query_vec,
+                {"answer": answer, "citations": citations},
+                ledger,
+            )
+        except Exception:
+            pass
+    latency, _ = _finish_turn(
+        session_id, turn_index, raw_query, answer, entities, citations,
+        ledger, started, db_path, shadow=no_persist,
+    )
+    return _result(
+        answer=answer,
+        citations=citations,
+        entities=entities,
+        ledger=ledger,
+        profile=profile_name,
+        cache_hit=cache_hit,
+        escalated=escalated,
+        escalation_reasons=list(getattr(route, "reasons", []) or []),
+        refused=refused,
+        replayed=replayed,
+        latency_ms=latency,
+    )

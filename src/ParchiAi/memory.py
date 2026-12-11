@@ -112,7 +112,12 @@ def create_session(
     return result
 
 
-def load_session(session_id: str, db_path: str | Path = DB_PATH) -> dict[str, Any] | None:
+def load_session(
+    session_id: str,
+    db_path: str | Path = DB_PATH,
+    *,
+    touch: bool = True,
+) -> dict[str, Any] | None:
     """Load a session and reconstruct its latest persisted entity slots."""
     with _database(db_path) as connection:
         row = connection.execute(
@@ -120,9 +125,10 @@ def load_session(session_id: str, db_path: str | Path = DB_PATH) -> dict[str, An
         ).fetchone()
         if row is None:
             return None
-        connection.execute(
-            "UPDATE sessions SET last_seen = ? WHERE session_id = ?", (_now(), session_id)
-        )
+        if touch:
+            connection.execute(
+                "UPDATE sessions SET last_seen = ? WHERE session_id = ?", (_now(), session_id)
+            )
     result = _row_dict(row)
     result["entities"] = _latest_entities(session_id, db_path)
     return result
@@ -256,6 +262,8 @@ def update_entities(
     message: str,
     profile: dict[str, Any] | None = None,
     db_path: str | Path = DB_PATH,
+    *,
+    touch: bool = True,
 ) -> dict[str, Any]:
     """Merge explicit message slots with the latest persisted session slots.
 
@@ -263,7 +271,7 @@ def update_entities(
     authoritative for grade and home city; a destination city in the message
     remains the trip city.
     """
-    session = load_session(session_id, db_path)
+    session = load_session(session_id, db_path, touch=touch)
     if session is None:
         raise KeyError(f"Unknown session: {session_id}")
     merged = {slot: None for slot in ENTITY_SLOTS}
@@ -419,6 +427,21 @@ def recent_turns(
                 item.pop(source, None)
         result.append(item)
     return result
+
+
+def update_turn_cost(
+    session_id: str,
+    turn_index: int,
+    cost_inr: float,
+    db_path: str | Path = DB_PATH,
+) -> None:
+    """Set the final post-ledger cost on the assistant transcript row."""
+    with _database(db_path) as connection:
+        connection.execute(
+            """UPDATE turns SET cost_inr = ?
+               WHERE session_id = ? AND turn_index = ? AND role = 'assistant'""",
+            (float(cost_inr), session_id, int(turn_index)),
+        )
 
 
 def _truncate_tokens(text: str, limit: int) -> tuple[str, int]:
