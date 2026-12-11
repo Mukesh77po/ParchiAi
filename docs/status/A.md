@@ -43,3 +43,13 @@ REQUESTS for pipeline integration.
 
 See `docs/handoff/A_r3.md` for measured diagnostic values, blockers, and
 human/B follow-up requests.
+
+## Post-merge Windows integration fix
+
+- `integrate.py` now supports direct Python execution without GNU Make, and
+  `mingw32-make integrate-3` is recognized on this Windows host.
+- Added `.env` loading for local runtime configuration and actionable API
+  unavailable guidance from the infrastructure measurement command.
+- Revalidation: 85 tests passed; fake API gate passed 9/9. The integration
+  workflow reaches measurement and stops because the API is not running. Start
+  it with `mingw32-make run` before running integration in a second terminal.

@@ -360,7 +360,18 @@ def main(argv=None) -> int:
             ]
             base_url = args.base_url
     except Exception as error:
-        print(f"Infrastructure measurement failed: {type(error).__name__}: {error}", file=sys.stderr)
+        if not args.start_api and isinstance(error, httpx.RequestError):
+            print(
+                f"Infrastructure measurement failed: API unavailable at {args.base_url}. "
+                "Start it in another terminal with `mingw32-make run`; "
+                "for a test-only load use `python scripts/measure_infra.py --start-api`.",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"Infrastructure measurement failed: {type(error).__name__}: {error}",
+                file=sys.stderr,
+            )
         return 1
 
     successful = all(item["failed_queries"] == 0 for item in measurements)
