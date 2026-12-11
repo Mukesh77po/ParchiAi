@@ -1,0 +1,43 @@
+# retrieved_from: TBD
+# retrieved_on: TBD
+currency: INR
+usd_to_inr: TBD
+baseline_model_rationale: ""
+models:
+  small:
+    provider: TBD
+    model: TBD
+    input_per_1m_tokens_usd: TBD
+    output_per_1m_tokens_usd: TBD
+    max_context: TBD
+  large:
+    provider: TBD
+    model: TBD
+    input_per_1m_tokens_usd: TBD
+    output_per_1m_tokens_usd: TBD
+    max_context: TBD
+  baseline_mid:
+    ref: large
+  baseline_frontier:
+    provider: TBD
+    model: TBD
+    input_per_1m_tokens_usd: TBD
+    output_per_1m_tokens_usd: TBD
+    max_context: TBD
+embeddings:
+  model: bge-small-en-v1.5
+  input_per_1m_tokens_usd: 0.0
+  local_compute_usd_per_1k_queries: TBD
+reranker:
+  model: cross-encoder/ms-marco-MiniLM-L-6-v2
+  local_compute_usd_per_1k_queries: TBD
+vector_db:
+  mode: local_chroma
+  managed_tier_usd_per_month: TBD
+  assumed_queries_per_month: 10000
+  ops_per_query: 1
+infra:
+  host_hourly_usd: TBD
+  measured_queries_per_hour: TBD
+  ingestion_usd_total: TBD
+  assumed_corpus_queries_lifetime: 250000

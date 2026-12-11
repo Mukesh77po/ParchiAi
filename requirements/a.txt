@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+pydantic
+pyyaml
+tiktoken
+httpx
+numpy
+pytest

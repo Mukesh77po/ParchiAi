@@ -1,0 +1,51 @@
+policy_version: v1.0
+profiles:
+  baseline:
+    model: large
+    top_k: 10
+    rerank: false
+    cache: false
+    history: full
+    compression: false
+    router: false
+    max_output: 700
+  optimized:
+    model: small
+    escalation_model: large
+    top_k: 10
+    rerank: true
+    rerank_keep: 3
+    cache: true
+    cache_similarity: 0.95
+    cache_single_turn_only: true
+    history: summary_plus_window
+    history_window: 3
+    summary_tokens: 180
+    compression: true
+    compression_tokens: 900
+    router: true
+    max_output: 400
+  baseline_mid:
+    model: baseline_mid
+    top_k: 10
+    rerank: false
+    cache: false
+    history: full
+    compression: false
+    router: false
+    max_output: 700
+  baseline_frontier:
+    model: baseline_frontier
+    top_k: 10
+    rerank: false
+    cache: false
+    history: full
+    compression: false
+    router: false
+    max_output: 700
+ablations:
+  no_cache: {cache: false}
+  no_rerank: {rerank: false}
+  no_router: {router: false}
+  no_compression: {compression: false}
+  full_history: {history: full}

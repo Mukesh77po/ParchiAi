@@ -1,0 +1,9 @@
+.env
+__pycache__/
+.pytest_cache/
+*.py[cod]
+out/*.sqlite*
+out/chroma/
+out/model_cache/
+.venv/
+venv/
