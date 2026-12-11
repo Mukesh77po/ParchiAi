@@ -1,0 +1,38 @@
+# Round 1 deck claims, copied from the human-provided brief. These are targets
+# to reconcile, not measured values or prices.
+claims:
+  baseline_cost:
+    metric: baseline_cost_inr_per_conversation
+    expected_inr: 6.56
+    expected_usd: 0.069
+    sentence: "Baseline costs ₹6.56 ($0.069) per five-turn conversation."
+  optimized_cost:
+    metric: optimized_cost_inr_per_conversation
+    expected_inr: 0.93
+    expected_usd: 0.0098
+    sentence: "Optimized costs ₹0.93 ($0.0098) per five-turn conversation."
+  cost_savings:
+    metric: savings_percent
+    expected_percent: 86.0
+    sentence: "ParchiAi reduces cost per five-turn conversation by 86%."
+  monthly_cost:
+    metric: baseline_monthly_cost_inr_10000
+    expected_inr: 56000.0
+    expected_usd: 590.0
+    sentence: "At 10,000 conversations a month, baseline cost is ₹56,000 ($590)."
+  cache_hit_rate:
+    metric: paraphrase_cache_hit_rate_percent
+    expected_percent: 30.0
+    sentence: "Semantic cache hit rate is 30% on paraphrase pairs."
+  small_model_handle_rate:
+    metric: small_model_handle_rate_percent
+    expected_percent: 75.0
+    sentence: "The small model handles 75% of questions without escalation."
+  optimized_accuracy:
+    metric: optimized_accuracy_percent
+    minimum_percent: 90.0
+    sentence: "Optimized answer accuracy is at least 90%."
+  evaluation_size:
+    metric: frozen_question_count
+    expected_count: 40
+    sentence: "Results use a frozen set of 40 evaluation questions."

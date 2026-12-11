@@ -1,5 +1,6 @@
 """Run the acceptance checks for a project integration round."""
 import argparse
+import shutil
 import subprocess
 import sys
 
@@ -8,6 +9,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("round", choices=("1", "2", "3"))
     args = parser.parse_args()
+    make = shutil.which("make") or shutil.which("mingw32-make") or "make"
     commands = {
         "1": [
             [sys.executable, "-m", "pytest", "-q"],
@@ -23,11 +25,11 @@ def main() -> int:
             [sys.executable, "scripts/retrieval_check.py"],
         ],
         "3": [
-            ["make", "measure"],
-            ["make", "eval-all"],
-            ["make", "report"],
+            [make, "measure"],
+            [make, "eval-all"],
+            [make, "report"],
             [sys.executable, "scripts/reconcile_deck.py"],
-            ["make", "reproduce"],
+            [make, "reproduce"],
             [sys.executable, "scripts/definition_of_done.py"],
         ],
     }[args.round]

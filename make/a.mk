@@ -1,4 +1,4 @@
-.PHONY: setup test build-index integrate-1 integrate-2 integrate-3 measure record
+.PHONY: setup test build-index integrate-1 integrate-2 integrate-3 measure record scale-model reconcile-deck definition-of-done
 
 setup:
 	python -m pip install -r requirements.txt
@@ -13,7 +13,17 @@ integrate-1 integrate-2 integrate-3:
 	python scripts/integrate.py $(@:integrate-%=%)
 
 measure:
-	@echo "not built yet"
+	python scripts/measure_infra.py
 
 record:
-	@echo "not built yet"
+	python scripts/gate_check.py --llm live
+	$(MAKE) eval-all
+
+scale-model:
+	python scripts/scale_model.py
+
+reconcile-deck:
+	python scripts/reconcile_deck.py
+
+definition-of-done:
+	python scripts/definition_of_done.py

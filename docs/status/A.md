@@ -23,3 +23,23 @@
 
 See `docs/handoff/A_r2.md` for APIs, exact validation output, open issues, and
 REQUESTS for pipeline integration.
+
+## Round 3 — complete locally on `a/r3`; live proof blocked
+
+- Added API load measurement, stepped monthly scale modelling, deck-claim
+  reconciliation, definition-of-done checks, and the `make measure`/`make record`
+  targets.
+- `mingw32-make test`: 70 passed.
+- Ran a 200-query-per-concurrency `STAGES=fake` diagnostic at concurrency 1/4/8.
+  It completed without HTTP failures, but is explicitly test-only and did not
+  update `config/pricing.yaml`.
+- `scale_model.py` ran with approved assumptions (20 conversations/employee/mo,
+  70% utilization) but has no reportable ledger costs or real-mode throughput;
+  projections remain TBD. Deck reconciliation marked the unfrozen-eval claim as
+  diverging. Definition-of-done reports 2/14 checks passed.
+- Offline replay was attempted without network access and failed 4/9 gate
+  checks because `out/recordings/` contains no model recordings. Published
+  prices/model IDs remain TBD and no live provider credentials are configured.
+
+See `docs/handoff/A_r3.md` for measured diagnostic values, blockers, and
+human/B follow-up requests.

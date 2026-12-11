@@ -49,6 +49,15 @@ def _get_cross_encoder():
     return _cross_encoder
 
 
+def warm_reranker() -> dict[str, Any]:
+    """Explicit startup hook for the single cached cross-encoder."""
+    model = _get_cross_encoder()
+    if model is False:
+        return {"loaded": False, "backend": "lexical-fallback"}
+    return {"loaded": True, "backend": "sentence-transformers-cross-encoder",
+            "model": _configured_model()}
+
+
 def _lexical_score(query: str, text: str) -> float:
     query_terms = set(re.findall(r"[\w₹]+", query.casefold()))
     text_terms = set(re.findall(r"[\w₹]+", text.casefold()))

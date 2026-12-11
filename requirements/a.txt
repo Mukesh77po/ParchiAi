@@ -6,3 +6,4 @@ tiktoken
 httpx
 numpy
 pytest
+psutil
