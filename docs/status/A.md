@@ -1,17 +1,25 @@
 # Person A status
 
-## Round 1 — complete locally on `a/r1`
+## Round 1 — merged
 
-- Bootstrap was pushed to `main` as `3982025`.
+- Bootstrap was pushed to `main` as `3982025`; A's Round 1 commit was `b7dd27f`.
 - Implemented recorded OpenAI-compatible chat, replay/offline behavior, local
-  embedding wrapper with an explicit deterministic fixture fallback, SQLite
-  cost ledger, ingestion, persistent Chroma retrieval, and local reranking.
-- Added six-section mini corpus, fact registry, six-question eval fixture, and
-  A-owned tests.
-- Validation: `mingw32-make test` passed (13 tests); fixture index rebuilt
-  twice with six chunks both times; fixture retrieval achieved recall@3 and
-  recall@10 of 100%.
-- Pricing remains TBD. Cost exports are blocked and displayed cost data is not
-  reportable until prices and the baseline model rationale are supplied.
+  embeddings, SQLite cost ledger, ingestion, persistent Chroma retrieval, local
+  reranking, and mini fixtures.
+- Round 1 fixture validation passed: 13 tests, idempotent six-chunk build, and
+  recall@3/recall@10 of 100%.
 
-See `docs/handoff/A_r1.md` for APIs, commands, outputs, and open issues.
+## Round 2 — complete locally on `a/r2`
+
+- Implemented context assembly/compression, explicit rules-based routing,
+  recorded LLM generation, numeric/citation grounding with one large-model
+  retry, refusal behavior, CLI, ledger audit, and escalation report.
+- `mingw32-make test`: 33 passed.
+- `policypilot.ask` with the real v1.0 Chroma index and `FakeLLM` answered the
+  L3 Tier-1 hotel cap under baseline and optimized; input-token estimates were
+  2,694 and 900 respectively. Three corpus gaps were refused.
+- Ledger audit passed for 50 stage rows across five turns. Pricing remains
+  placeholder/TBD, so those costs are not reportable.
+
+See `docs/handoff/A_r2.md` for APIs, exact validation output, open issues, and
+REQUESTS for pipeline integration.

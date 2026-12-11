@@ -56,6 +56,13 @@ def _lexical_score(query: str, text: str) -> float:
 
 
 def rerank(query: str, chunks: list[Chunk], keep: int, ledger) -> list[Chunk]:
+    if not chunks:
+        if ledger is not None:
+            ledger.record(
+                "rerank", units=0, unit_name="query/1k",
+                token_source="n/a", meta={"enabled": bool(_enabled), "empty_input": True},
+            )
+        return []
     if keep is False or keep is None or keep <= 0 or not _enabled:
         if ledger is not None:
             ledger.record(

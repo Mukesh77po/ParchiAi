@@ -38,6 +38,43 @@ def load_settings(path: str | Path = SETTINGS_PATH) -> dict[str, Any]:
     return load_yaml(path)
 
 
+def resolve_profile(
+    profile: str,
+    *,
+    disable: list[str] | tuple[str, ...] | set[str] | None = None,
+    settings: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return an isolated profile config with requested ablations applied.
+
+    `PARCHIAI_DISABLE` (or the shorter `DISABLE`) accepts comma-separated
+    ablation names, matching the CLI's `--disable` switches.
+    """
+    settings = settings or load_settings()
+    profiles = settings.get("profiles", {})
+    if profile not in profiles:
+        raise ValueError(f"Unknown profile {profile!r}; choose from {', '.join(profiles)}")
+    resolved = dict(profiles[profile])
+    env_switches = os.getenv("PARCHIAI_DISABLE", os.getenv("DISABLE", ""))
+    requested = set(disable or ())
+    requested.update(part.strip() for part in env_switches.split(",") if part.strip())
+    aliases = {
+        "cache": "no_cache",
+        "rerank": "no_rerank",
+        "router": "no_router",
+        "compression": "no_compression",
+        "history": "full_history",
+    }
+    ablations = settings.get("ablations", {})
+    for switch in requested:
+        name = aliases.get(switch, switch)
+        if name not in ablations:
+            raise ValueError(f"Unknown disable switch {switch!r}; use cache, rerank, router, compression, or history")
+        resolved.update(ablations[name])
+    resolved["_profile_name"] = profile
+    resolved["_disabled"] = sorted(requested)
+    return resolved
+
+
 def find_placeholders(value: Any, prefix: str = "") -> list[str]:
     found: list[str] = []
     if isinstance(value, dict):
