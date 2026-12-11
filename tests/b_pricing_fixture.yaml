@@ -1,0 +1,49 @@
+# Test-only fixture rates for exercising non-zero ledger accounting.
+# Never use this file to produce product cost reports or deck claims.
+test_only: true
+currency: INR
+usd_to_inr: 80.0
+baseline_model_rationale: test-only accounting fixture; not a model selection
+models:
+  small:
+    provider: test
+    model: test-small
+    input_per_1m_tokens_usd: 1.0
+    output_per_1m_tokens_usd: 2.0
+    max_context: 4096
+  large:
+    provider: test
+    model: test-large
+    input_per_1m_tokens_usd: 1.0
+    output_per_1m_tokens_usd: 2.0
+    max_context: 4096
+  fake:
+    provider: test
+    model: test-fake
+    input_per_1m_tokens_usd: 1.0
+    output_per_1m_tokens_usd: 2.0
+    max_context: 4096
+  baseline_mid: {ref: large}
+  baseline_frontier:
+    provider: test
+    model: test-frontier
+    input_per_1m_tokens_usd: 1.0
+    output_per_1m_tokens_usd: 2.0
+    max_context: 4096
+embeddings:
+  model: test-hash-embedding
+  input_per_1m_tokens_usd: 0.0
+  local_compute_usd_per_1k_queries: 0.10
+reranker:
+  model: test-reranker
+  local_compute_usd_per_1k_queries: 0.10
+vector_db:
+  mode: local_chroma
+  managed_tier_usd_per_month: 0.0
+  assumed_queries_per_month: 10000
+  ops_per_query: 1
+infra:
+  host_hourly_usd: 1.0
+  measured_queries_per_hour: 100.0
+  ingestion_usd_total: 0.1
+  assumed_corpus_queries_lifetime: 250000

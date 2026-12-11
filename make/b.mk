@@ -1,7 +1,7 @@
 .PHONY: run eval-all report reproduce reproduce-live
 
 run:
-	@echo "not built yet"
+	python app/launch.py
 
 eval-all:
 	@echo "not built yet"
