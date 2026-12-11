@@ -3,6 +3,7 @@ from __future__ import annotations
 import sqlite3
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -82,6 +83,68 @@ def test_policy_version_change_invalidates_cache(runtime):
     second = _run("policy-v2", "What is the hotel cap for me in Mumbai?")
     assert first.cache_hit is False
     assert second.cache_hit is False
+
+
+def test_no_cache_disable_switch_cannot_hit_or_store(runtime, monkeypatch):
+    _session("disabled-cache", grade="L3")
+    first = _run("disabled-cache", "What is the hotel cap for L3 in Mumbai?")
+    assert not first.cache_hit
+    with sqlite3.connect(runtime / "cache.sqlite") as connection:
+        before_count = connection.execute(
+            "SELECT COUNT(*) FROM semantic_cache"
+        ).fetchone()[0]
+
+    monkeypatch.setenv("PARCHIAI_DISABLE", "no_cache")
+    second = _run("disabled-cache", "What is the hotel cap for L3 in Mumbai?")
+    with sqlite3.connect(runtime / "cache.sqlite") as connection:
+        after_count = connection.execute(
+            "SELECT COUNT(*) FROM semantic_cache"
+        ).fetchone()[0]
+    assert not second.cache_hit
+    assert before_count == after_count
+
+
+def test_low_confidence_signals_are_passed_to_verifier(runtime):
+    observed = {}
+
+    def retrieve_missing(query, policy_version, top_k, ledger):
+        ledger.record("embed_query", units=1, unit_name="query/1k", token_source="n/a")
+        ledger.last_signals["retrieve_low_confidence"] = True
+        ledger.last_signals["nearest_sections"] = [
+            {"file": "04_meals.md", "section_number": "4.1", "score": 0.2}
+        ]
+        ledger.record(
+            "retrieve", units=0, unit_name="chunks", token_source="n/a",
+            meta={"low_confidence": True},
+        )
+        return []
+
+    def verify_low_confidence(answer, bundle, ledger):
+        observed.update(bundle.meta)
+        ledger.record("verify", units=0, unit_name="checks", token_source="n/a")
+        return SimpleNamespace(
+            answer="Not covered in the current policy (v1.0). [04_meals.md §4.1]",
+            citations=["04_meals.md §4.1"],
+            refused=True,
+            passed=True,
+        )
+
+    _session("low-confidence")
+    result = pipeline.run_turn(
+        "low-confidence",
+        "What is this rule?",
+        "optimized",
+        stages=fake_stages(
+            retrieve_fn=retrieve_missing,
+            verify_fn=verify_low_confidence,
+        ),
+    )
+    assert result.refused
+    assert observed["low_confidence"] is True
+    assert observed["retrieve_low_confidence"] is True
+    assert observed["nearest_sections"] == [
+        {"file": "04_meals.md", "section_number": "4.1", "score": 0.2}
+    ]
 
 
 def test_shadow_does_not_mutate_session_or_cache(runtime):

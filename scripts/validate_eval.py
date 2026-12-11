@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -13,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EVAL_PATH = ROOT / "data" / "eval" / "questions.jsonl"
 REGISTRY_PATH = ROOT / "data" / "policies" / "fact_registry.yaml"
 POLICY_DIR = ROOT / "data" / "policies" / "v1.0"
+FROZEN_PATH = ROOT / "data" / "eval" / "FROZEN.sha256"
 REQUIRED_COUNTS = {
     "single_turn": 12,
     "multi_turn": 8,
@@ -51,7 +54,6 @@ def main() -> int:
     section_text: dict[tuple[str, str], str] = {}
     for path in POLICY_DIR.glob("*.md"):
         text = path.read_text(encoding="utf-8")
-        import re
         headings = list(re.finditer(r"(?m)^##\s+(\d+(?:\.\d+)*)\s+.+$", text))
         for index, heading in enumerate(headings):
             end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
@@ -108,6 +110,19 @@ def main() -> int:
         if target and item.get("expected", {}).get("facts", []) != target.get("expected", {}).get("facts", []):
             errors.append(f"{item.get('id')}: paraphrase and source expected facts differ")
 
+    frozen_hash = None
+    if FROZEN_PATH.exists():
+        for line in FROZEN_PATH.read_text(encoding="utf-8").splitlines():
+            match = re.match(r"^\s*([0-9a-fA-F]{64})\b", line)
+            if match:
+                frozen_hash = match.group(1).lower()
+                break
+        actual_hash = hashlib.sha256(EVAL_PATH.read_bytes()).hexdigest()
+        if frozen_hash is None:
+            errors.append("FROZEN.sha256 has no valid SHA-256 entry")
+        elif actual_hash != frozen_hash:
+            errors.append("questions.jsonl differs from FROZEN.sha256")
+
     if errors:
         print(f"Eval validation failed: {len(errors)} issue(s)")
         for error in errors:
@@ -115,7 +130,10 @@ def main() -> int:
         return 1
     counts_text = ", ".join(f"{kind}={counts[kind]}" for kind in REQUIRED_COUNTS)
     print(f"Eval validation passed: 40 questions ({counts_text}); 8 paraphrase pairs.")
-    print("Evaluation set is not frozen; human review is still required.")
+    if frozen_hash:
+        print(f"Eval checksum verified: {frozen_hash}")
+    else:
+        print("Evaluation set is not frozen; human review is still required.")
     return 0
 
 

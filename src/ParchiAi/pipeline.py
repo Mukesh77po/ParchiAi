@@ -10,9 +10,9 @@ from types import SimpleNamespace
 from typing import Any
 
 from ParchiAi import cache, llm, memory
-from ParchiAi.config import ROOT, load_settings
+from ParchiAi.config import ROOT, load_settings, resolve_profile
 from ParchiAi.ledger import TurnLedger
-from ParchiAi.types import TurnResult
+from ParchiAi.types import PromptBundle, STAGES, TurnResult
 
 
 def _stage_namespace(stages=None):
@@ -34,7 +34,7 @@ def _settings(profile: str) -> tuple[str, dict[str, Any], dict[str, Any]]:
     profiles = config.get("profiles", {})
     if profile_name not in profiles:
         raise ValueError(f"Unknown profile {profile_name!r}; expected one of {sorted(profiles)}")
-    return profile_name, profiles[profile_name], config
+    return profile_name, resolve_profile(profile_name, settings=config), config
 
 
 def _session_db_path():
@@ -203,6 +203,20 @@ def _finalize(ledger, started: float) -> float:
     return latency_ms
 
 
+def _record_missing_stage_rows(ledger, reason: str) -> None:
+    """Log zero-cost explicit bypasses so every turn satisfies the ledger contract."""
+    present = {item.stage for item in ledger.costs}
+    for stage in STAGES:
+        if stage not in present:
+            ledger.record(
+                stage,
+                units=0,
+                unit_name="n/a",
+                token_source="n/a",
+                meta={"skipped": True, "reason": reason},
+            )
+
+
 def _finish_turn(
     session_id: str,
     turn_index: int,
@@ -228,6 +242,7 @@ def _finish_turn(
             )
         except Exception:
             pass
+    _record_missing_stage_rows(ledger, "not_applicable_to_turn")
     latency = _finalize(ledger, started)
     cost_inr = sum(item.cost_inr for item in ledger.costs)
     if not shadow:
@@ -283,6 +298,67 @@ def _summarizer(ledger):
     return summarize
 
 
+def _low_confidence_refusal(
+    stage_set,
+    profile_settings: dict[str, Any],
+    session: dict[str, Any],
+    entities: dict[str, Any],
+    intent: str | None,
+    message: str,
+    ledger,
+    db_path,
+):
+    """Give verification the retrieval confidence and nearest-section evidence."""
+    nearest = ledger.last_signals.get("nearest_sections") or _nearest_sections(intent, message)
+    history = memory.recent_turns(
+        session["session_id"],
+        limit=100,
+        db_path=db_path,
+    )
+    history = [
+        {"role": turn["role"], "content": turn["content"]}
+        for turn in history
+    ]
+    safe_entities = {
+        key: value for key, value in entities.items() if not key.startswith("_")
+    }
+    try:
+        bundle = stage_set.context.assemble(
+            profile_settings,
+            safe_entities,
+            session.get("rolling_summary", ""),
+            history,
+            [],
+            ledger,
+        )
+    except Exception:
+        bundle = PromptBundle(
+            chunks=[],
+            entities=safe_entities,
+            meta={},
+        )
+    bundle.meta.update(
+        {
+            "low_confidence": True,
+            "retrieve_low_confidence": True,
+            "nearest_sections": nearest,
+            "original_chunks": [],
+        }
+    )
+    try:
+        verified = stage_set.verify.check("", bundle, ledger)
+    except Exception:
+        verified = None
+    if verified is not None and getattr(verified, "refused", False):
+        citations = [
+            str(value).strip().strip("[]")
+            for value in (getattr(verified, "citations", []) or [])
+        ]
+        if citations:
+            return str(verified.answer), citations
+    return _refusal(intent, message)
+
+
 def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnResult:
     """Run one RAG turn. Shadow execution never writes session or cache state."""
     started = time.perf_counter()
@@ -329,7 +405,11 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
     )
 
     if explicit_gap and _needs_answer(str(message)):
-        answer, citations = _refusal(intent, str(message))
+        ledger.last_signals["retrieve_low_confidence"] = True
+        answer, citations = _low_confidence_refusal(
+            stage_set, profile_settings, session, entities, intent,
+            str(message), ledger, db_path,
+        )
         _record_bypass(ledger, "known_policy_gap")
         latency, _ = _finish_turn(
             session_id, turn_index, str(message), answer, entities, citations,
@@ -397,7 +477,12 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
     cache_scope = None
     cache_hit = False
     if cache_eligible:
-        threshold = float(profile_settings.get("cache_similarity", 0.95))
+        threshold = float(
+            os.getenv(
+                "PARCHIAI_CACHE_SIMILARITY",
+                profile_settings.get("cache_similarity", 0.95),
+            )
+        )
         cache_scope = {
             "policy_version": policy_version,
             "profile": profile_name,
@@ -460,7 +545,10 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         except Exception:
             pass
     if not chunks:
-        answer, citations = _refusal(intent, raw_query)
+        answer, citations = _low_confidence_refusal(
+            stage_set, profile_settings, session, entities, intent,
+            raw_query, ledger, db_path,
+        )
         latency, _ = _finish_turn(
             session_id, turn_index, raw_query, answer, entities, citations,
             ledger, started, db_path, shadow=no_persist,

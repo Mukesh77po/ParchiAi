@@ -10,8 +10,8 @@
 - Validation: `python scripts/check_corpus.py`, `python scripts/validate_eval.py`,
   and `python -m pytest -q` passed (17 tests). The make executable is unavailable
   in this Windows environment; the Makefile's test command was run directly.
-- Human review of policy correctness and evaluation questions remains required;
-  `data/eval/FROZEN.sha256` has intentionally not been created.
+- At R1 completion, policy/eval review remained pending and the eval was not
+  frozen; the approved checksum was added in Round 3.
 
 See `docs/handoff/B_r1.md` for APIs, command output, and the review checkpoint.
 
@@ -31,3 +31,25 @@ See `docs/handoff/B_r1.md` for APIs, command output, and the review checkpoint.
 
 See `docs/handoff/B_r2.md` for endpoint contracts, shadow semantics, commands,
 and remaining integration requests.
+
+## Round 3 — complete locally on `b/r3`
+
+- Implemented frozen-set `run_eval.py`, ablation summaries, cache-threshold
+  sweep, TBD-safe report/write-up generation, Evidence panels, demo prewarm, and
+  updated `README.md` / `DEMO.md`.
+- With human authorization, froze the reviewed eval file at SHA-256
+  `a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b`.
+- The requested five-item FakeLLM smoke run works, but its 0/5 deterministic
+  score is test-only and is not product accuracy evidence. Pricing remains
+  placeholder; report costs stay TBD.
+- `python -m pytest -q`: 73 passed. Eval validation verified the frozen hash.
+  Report and Evidence smoke checks produced TBD values for missing full runs.
+- `make` remains unavailable in this Windows environment; ran target commands
+  directly. Full live/replay `eval-all` and reportable measurements are deferred
+  to the final merge when human pricing/model inputs and recordings are ready.
+- The approved eval hash is recorded in `data/eval/FROZEN.sha256`. Limited-run
+  FakeLLM/placeholder reports were smoke-tested, then removed rather than
+  committed; regenerate them at the final merge with the full-run evidence.
+
+See `docs/handoff/B_r3.md` for command outputs, output schemas, and remaining
+final-merge steps.
