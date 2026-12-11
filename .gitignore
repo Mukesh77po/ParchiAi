@@ -3,6 +3,7 @@ __pycache__/
 .pytest_cache/
 *.py[cod]
 out/*.sqlite*
+out/ingestion_cost.json
 out/chroma/
 out/model_cache/
 .venv/

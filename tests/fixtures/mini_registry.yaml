@@ -1,0 +1,31 @@
+facts:
+  - id: F-MINI-01
+    statement: "Tier-1 hotel reimbursement cap for L3 is ₹7,000 per night"
+    value: 7000
+    file: 01_travel.md
+    section: "1.1"
+  - id: F-MINI-02
+    statement: "L1 and L2 meal reimbursement is capped at ₹1,200 per day"
+    value: 1200
+    file: 02_expenses.md
+    section: "2.1"
+  - id: F-MINI-03
+    statement: "Employees should book through the company travel portal seven days before departure"
+    value: 7
+    file: 01_travel.md
+    section: "1.2"
+  - id: F-MINI-04
+    statement: "Receipts are required for individual expenses above ₹500"
+    value: 500
+    file: 02_expenses.md
+    section: "2.2"
+  - id: F-MINI-05
+    statement: "Tier-1 cities include Bengaluru, Chennai, Delhi, Hyderabad, Kolkata, and Mumbai"
+    value: "Bengaluru, Chennai, Delhi, Hyderabad, Kolkata, Mumbai"
+    file: 02_expenses.md
+    section: "2.3"
+  - id: F-MINI-06
+    statement: "Daily commuting between home and the usual office is not reimbursable"
+    value: false
+    file: 01_travel.md
+    section: "1.3"
