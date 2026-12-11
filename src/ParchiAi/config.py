@@ -13,6 +13,34 @@ SETTINGS_PATH = ROOT / "config" / "settings.yaml"
 PLACEHOLDER_NOTICE = "PLACEHOLDER PRICING — NOT REPORTABLE"
 
 
+def load_env_file(path: str | Path = ROOT / ".env") -> None:
+    """Load simple KEY=value entries without overwriting the process environment."""
+    env_path = Path(path)
+    if not env_path.exists():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):].lstrip()
+        key, separator, raw_value = line.partition("=")
+        key = key.strip()
+        if not separator or not key or not key.replace("_", "a").isalnum():
+            continue
+        value = raw_value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+            if raw_value.strip().startswith('"'):
+                value = value.replace(r"\n", "\n").replace(r"\r", "\r").replace(r"\"", '"')
+        else:
+            value = value.split(" #", 1)[0].rstrip()
+        os.environ.setdefault(key, value)
+
+
+load_env_file()
+
+
 def load_yaml(path: str | Path) -> dict[str, Any]:
     with Path(path).open(encoding="utf-8") as stream:
         value = yaml.safe_load(stream)

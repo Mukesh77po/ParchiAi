@@ -10,10 +10,10 @@ build-index:
 	python scripts/build_index.py
 
 integrate-1 integrate-2 integrate-3:
-	python scripts/integrate.py $(@:integrate-%=%)
+	python scripts/integrate.py $(@:integrate-%=%) --llm $(LLM) --judge $(JUDGE)
 
 measure:
-	python scripts/measure_infra.py
+	python scripts/measure_infra.py $(MEASURE_ARGS)
 
 record:
 	python scripts/gate_check.py --llm live

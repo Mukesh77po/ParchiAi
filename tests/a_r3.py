@@ -173,3 +173,38 @@ def test_model_warm_hooks_are_safe_in_lightweight_environment(monkeypatch):
     assert warm_embedding_model()["backend"] == "deterministic-hash"
     monkeypatch.setattr(rerank, "_get_cross_encoder", lambda: False)
     assert rerank.warm_reranker()["backend"] == "lexical-fallback"
+
+
+def test_env_file_loads_without_overriding_process_environment(tmp_path, monkeypatch):
+    from ParchiAi.config import load_env_file
+
+    monkeypatch.delenv("PARCIAI_ENV_FILE_TEST", raising=False)
+    monkeypatch.setenv("PARCIAI_ENV_OVERRIDE_TEST", "from-process")
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        'PARCIAI_ENV_FILE_TEST="from file value"\n'
+        "PARCIAI_ENV_OVERRIDE_TEST=from-file\n"
+        "# ignored\n",
+        encoding="utf-8",
+    )
+    load_env_file(env_file)
+    import os
+    assert os.environ["PARCIAI_ENV_FILE_TEST"] == "from file value"
+    assert os.environ["PARCIAI_ENV_OVERRIDE_TEST"] == "from-process"
+
+
+def test_integrate_round3_has_direct_python_fallback_without_make(monkeypatch):
+    from scripts import integrate
+
+    calls = []
+    monkeypatch.setattr(integrate.shutil, "which", lambda _: None)
+
+    def fake_run(command):
+        calls.append(command)
+        return type("Result", (), {"returncode": 0})()
+
+    monkeypatch.setattr(integrate.subprocess, "run", fake_run)
+    assert integrate.main(["3", "--no-make", "--llm", "fake", "--judge", "fake"]) == 0
+    assert calls[0][1:] == ["scripts/measure_infra.py", "--start-api"]
+    assert any("scripts/run_eval.py" in command for command in calls)
+    assert calls[-1][1:] == ["scripts/definition_of_done.py"]

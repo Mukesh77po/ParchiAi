@@ -118,6 +118,22 @@ under `out/` are local; final reports should be committed at the final merge.
 - Reviewed `app/streamlit_app.py`: request failures use `st.error` with an
   exception type/message; no traceback renderer is used.
 
+## Post-merge Windows run follow-up
+
+- `scripts/integrate.py` now accepts `--no-make` and executes the Round 3 Python
+  targets directly when GNU Make is unavailable. It also auto-detects
+  `mingw32-make`; `make/a.mk` passes selected `LLM`/`JUDGE` modes through.
+- `measure_infra.py` now gives a direct “API unavailable” message and tells the
+  operator to start it with `mingw32-make run`; test-only measurement remains
+  available through `python scripts/measure_infra.py --start-api`.
+- `ParchiAi.config` loads simple `.env` entries without overriding environment
+  variables, so the launcher can consume local provider settings without
+  committing secrets.
+- Revalidation after the fix: `mingw32-make test` passed 85 tests. The
+  test-only API gate passed 9/9. `mingw32-make integrate-3` now selects the
+  installed MinGW make and reaches `measure`, then stops clearly because no API
+  server is running. No reportable/live integration was claimed.
+
 ## REQUESTS
 
 - Person B: call `llm.warm_embedding_model()` and `rerank.warm_reranker()` from
@@ -128,3 +144,6 @@ under `out/` are local; final reports should be committed at the final merge.
   retrieval tuning or accuracy reporting.
 - Human: supply approved published prices, USD/INR, chosen baseline model and
   rationale, plus local `.env` provider settings before live recording/replay.
+- Operator: start the API/UI in one terminal (`mingw32-make run`) before
+  `mingw32-make integrate-3` in another; use `python scripts/integrate.py 3
+  --no-make` on machines without either GNU Make executable.
