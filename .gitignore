@@ -6,6 +6,10 @@ out/*.sqlite*
 out/ingestion_cost.json
 out/routing_events.jsonl
 out/context_metrics.jsonl
+out/infra_measured.json
+out/scale_model.json
+out/deck_reconciliation.md
+out/definition_of_done.json
 out/chroma/
 out/model_cache/
 .venv/

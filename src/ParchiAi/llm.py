@@ -265,6 +265,19 @@ def _load_sentence_transformer(model_name: str):
     )
 
 
+def warm_embedding_model(model: str | None = None) -> dict[str, Any]:
+    """Explicit startup hook; a loaded encoder is cached for this process."""
+    if os.getenv("PARCHIAI_EMBEDDING_BACKEND") == "hash":
+        return {"loaded": False, "backend": "deterministic-hash"}
+    try:
+        import sentence_transformers  # noqa: F401
+    except ImportError:
+        return {"loaded": False, "backend": "deterministic-hash-fallback"}
+    model_name = model or os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
+    _load_sentence_transformer(model_name)
+    return {"loaded": True, "backend": "sentence-transformers", "model": model_name}
+
+
 _STOP_WORDS = {
         "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "for",
         "from", "how", "i", "in", "is", "it", "me", "my", "of", "on", "or",
