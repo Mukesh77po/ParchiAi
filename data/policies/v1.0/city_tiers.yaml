@@ -1,0 +1,19 @@
+version: v1.0
+effective_date: "2026-12-01"
+policy_owner: People Operations
+tiers:
+  tier_1:
+    - Mumbai
+    - Delhi
+    - Bengaluru
+  tier_2:
+    - Hyderabad
+    - Chennai
+    - Pune
+    - Kolkata
+    - Ahmedabad
+  tier_3:
+    - Jaipur
+    - Lucknow
+    - Kochi
+    - Indore

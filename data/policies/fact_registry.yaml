@@ -1,0 +1,268 @@
+effective_date: "2026-12-01"
+policy_owner: People Operations
+facts:
+  - id: F-GEN-01
+    statement: Claims are due within 30 calendar days of the expense date.
+    value: 30
+    file: 01_general_principles.md
+    section: "1.1"
+  - id: F-GEN-02
+    statement: Claims for expenses from 1 March through 31 March are due 60 days after 31 March.
+    value: 60
+    file: 01_general_principles.md
+    section: "1.1"
+  - id: F-TRV-01
+    statement: L1 and L2 may book economy class.
+    value: economy
+    file: 02_travel.md
+    section: "2.1"
+  - id: F-TRV-02
+    statement: L3 may book premium economy.
+    value: premium economy
+    file: 02_travel.md
+    section: "2.1"
+  - id: F-TRV-03
+    statement: L4 may book business only when scheduled flight time exceeds 6 hours.
+    value: 6
+    file: 02_travel.md
+    section: "2.1"
+  - id: F-TRV-04
+    statement: Air travel should be booked 14 days in advance.
+    value: 14
+    file: 02_travel.md
+    section: "2.1"
+  - id: F-TRV-05
+    statement: One-way within-city airport transfer cap is ₹2,000.
+    value: 2000
+    file: 02_travel.md
+    section: "2.1"
+  - id: F-TRV-06
+    statement: One-way intercity airport transfer cap is ₹3,500.
+    value: 3500
+    file: 02_travel.md
+    section: "2.1"
+  - id: F-ACC-01
+    statement: Tier-1 hotel cap for L1 and L2 is ₹4,500 per night.
+    value: 4500
+    file: 03_accommodation.md
+    section: "3.2"
+  - id: F-ACC-02
+    statement: Tier-1 hotel cap for L3 is ₹7,000 per night.
+    value: 7000
+    file: 03_accommodation.md
+    section: "3.2"
+  - id: F-ACC-03
+    statement: Tier-1 hotel cap for L4 is ₹10,000 per night.
+    value: 10000
+    file: 03_accommodation.md
+    section: "3.2"
+  - id: F-ACC-04
+    statement: Tier-2 hotel cap for L3 is ₹4,500 per night.
+    value: 4500
+    file: 03_accommodation.md
+    section: "3.2"
+  - id: F-ACC-05
+    statement: Tier-3 hotel cap for L4 is ₹4,000 per night.
+    value: 4000
+    file: 03_accommodation.md
+    section: "3.2"
+  - id: F-ACC-07
+    statement: Tier-2 hotel cap for L1 and L2 is ₹3,000 per night.
+    value: 3000
+    file: 03_accommodation.md
+    section: "3.2"
+  - id: F-ACC-08
+    statement: Tier-2 hotel cap for L4 is ₹6,500 per night.
+    value: 6500
+    file: 03_accommodation.md
+    section: "3.2"
+  - id: F-ACC-09
+    statement: Tier-3 hotel cap for L1 and L2 is ₹2,000 per night.
+    value: 2000
+    file: 03_accommodation.md
+    section: "3.2"
+  - id: F-ACC-10
+    statement: Tier-3 hotel cap for L3 is ₹3,000 per night.
+    value: 3000
+    file: 03_accommodation.md
+    section: "3.2"
+  - id: F-ACC-06
+    statement: Weekend accommodation is allowed only when it lowers airfare and has manager approval.
+    value: manager approval
+    file: 03_accommodation.md
+    section: "3.2"
+  - id: F-MEA-01
+    statement: Tier-1 L3 meal per diem is ₹1,600 per full travel day.
+    value: 1600
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-MEA-02
+    statement: Client meal cap is ₹2,500 per external attendee and ₹15,000 per event.
+    value: 2500
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-MEA-03
+    statement: Alcohol is excluded from reimbursement.
+    value: excluded
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-MEA-04
+    statement: Tier-3 L2 meal per diem is ₹700 per full travel day.
+    value: 700
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-MEA-05
+    statement: Tier-2 L3 meal per diem is ₹1,200 per full travel day.
+    value: 1200
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-MEA-06
+    statement: Tier-1 L1/L2 meal per diem is ₹1,200 per full travel day.
+    value: 1200
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-MEA-07
+    statement: Tier-1 L4 meal per diem is ₹2,000 per full travel day.
+    value: 2000
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-MEA-08
+    statement: Tier-2 L1/L2 meal per diem is ₹900 per full travel day.
+    value: 900
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-MEA-09
+    statement: Tier-2 L4 meal per diem is ₹1,500 per full travel day.
+    value: 1500
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-MEA-10
+    statement: Tier-3 L1/L2 meal per diem is ₹700 per full travel day.
+    value: 700
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-MEA-11
+    statement: Tier-3 L3 meal per diem is ₹900 per full travel day.
+    value: 900
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-MEA-12
+    statement: Tier-3 L4 meal per diem is ₹1,100 per full travel day.
+    value: 1100
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-MEA-13
+    statement: Client meal event cap is ₹15,000.
+    value: 15000
+    file: 04_meals.md
+    section: "4.1"
+  - id: F-CON-01
+    statement: Personal two-wheeler client-site reimbursement is ₹8 per kilometre.
+    value: 8
+    file: 05_local_conveyance.md
+    section: "5.1"
+  - id: F-CON-02
+    statement: Bike reimbursement is limited to 1,000 kilometres and ₹8,000 per calendar month.
+    value: 8000
+    file: 05_local_conveyance.md
+    section: "5.1"
+  - id: F-CON-03
+    statement: Bike reimbursement distance is limited to 1,000 kilometres per calendar month.
+    value: 1000
+    file: 05_local_conveyance.md
+    section: "5.1"
+  - id: F-MED-01
+    statement: Combined OPD cap is ₹20,000 per employee per financial year.
+    value: 20000
+    file: 06_medical.md
+    section: "6.1"
+  - id: F-MED-02
+    statement: Overall medical ceiling is ₹30,000 per employee per financial year.
+    value: 30000
+    file: 06_medical.md
+    section: "6.1"
+  - id: F-MED-03
+    statement: Dental treatment is capped at ₹10,000 per employee per financial year.
+    value: 10000
+    file: 06_medical.md
+    section: "6.1"
+  - id: F-MED-04
+    statement: Corrective vision examination and lenses are capped at ₹8,000 per employee per financial year.
+    value: 8000
+    file: 06_medical.md
+    section: "6.1"
+  - id: F-LND-01
+    statement: L3 certification reimbursement cap is ₹25,000 per year.
+    value: 25000
+    file: 07_learning_and_development.md
+    section: "7.1"
+  - id: F-LND-03
+    statement: L1/L2 certification reimbursement cap is ₹15,000 per year.
+    value: 15000
+    file: 07_learning_and_development.md
+    section: "7.1"
+  - id: F-LND-04
+    statement: L4 certification reimbursement cap is ₹40,000 per year.
+    value: 40000
+    file: 07_learning_and_development.md
+    section: "7.1"
+  - id: F-LND-02
+    statement: Certification reimbursement has a 12-month prorated resignation clawback.
+    value: 12
+    file: 07_learning_and_development.md
+    section: "7.1"
+  - id: F-RMT-01
+    statement: Monthly home internet allowance cap is ₹1,000.
+    value: 1000
+    file: 08_remote_work_allowance.md
+    section: "8.1"
+  - id: F-RMT-02
+    statement: One-time ergonomic furniture allowance cap is ₹12,000.
+    value: 12000
+    file: 08_remote_work_allowance.md
+    section: "8.1"
+  - id: F-RMT-03
+    statement: Eligible monthly phone plan cap is ₹500.
+    value: 500
+    file: 08_remote_work_allowance.md
+    section: "8.1"
+  - id: F-REL-01
+    statement: L3 relocation cap is ₹75,000.
+    value: 75000
+    file: 09_relocation.md
+    section: "9.1"
+  - id: F-REL-03
+    statement: L1/L2 relocation cap is ₹40,000.
+    value: 40000
+    file: 09_relocation.md
+    section: "9.1"
+  - id: F-REL-04
+    statement: L4 relocation cap is ₹1,20,000.
+    value: 120000
+    file: 09_relocation.md
+    section: "9.1"
+  - id: F-REL-02
+    statement: Relocation claims are due within 60 calendar days of start or transfer.
+    value: 60
+    file: 09_relocation.md
+    section: "9.1"
+  - id: F-APR-01
+    statement: Claims at or below ₹5,000 require manager approval.
+    value: 5000
+    file: 10_approval_matrix.md
+    section: "10.1"
+  - id: F-APR-02
+    statement: Claims from ₹5,001 through ₹25,000 require manager and HR approval.
+    value: 5001
+    file: 10_approval_matrix.md
+    section: "10.1"
+  - id: F-APR-03
+    statement: Claims above ₹25,000 require department head approval.
+    value: 25000
+    file: 10_approval_matrix.md
+    section: "10.1"
+  - id: F-EXC-01
+    statement: Approved exceptions are capped at 2 requests per employee per financial quarter.
+    value: 2
+    file: 11_exceptions.md
+    section: "11.1"
