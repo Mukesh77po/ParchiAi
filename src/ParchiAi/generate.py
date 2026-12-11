@@ -168,6 +168,7 @@ def generate(bundle: PromptBundle, model_ref: str, ledger) -> GenResult:
                 "provider_model": getattr(response, "model", model_ref),
                 "prefix_cache_tokens": _cached_input_tokens(usage),
                 "max_output_tokens": max_output_tokens,
+                "replayed": bool(getattr(response, "replayed", False)),
             },
         )
     _log_prefix_saving(_cached_input_tokens(usage), model_ref)

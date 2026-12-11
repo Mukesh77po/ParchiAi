@@ -112,3 +112,25 @@ def test_profile_environment_selects_default_stack(api_env, monkeypatch):
         )
     assert response.status_code == 200
     assert response.json()["profile"] == "baseline"
+
+
+def test_real_stage_api_startup_warms_local_models(api_env, monkeypatch):
+    from ParchiAi import llm, rerank
+
+    monkeypatch.setenv("STAGES", "real")
+    calls = []
+    monkeypatch.setattr(
+        llm, "warm_embedding_model",
+        lambda: calls.append("embedding") or {"loaded": True},
+    )
+    monkeypatch.setattr(
+        rerank, "warm_reranker",
+        lambda: calls.append("reranker") or {"loaded": True},
+    )
+    with TestClient(create_app()) as client:
+        health = client.get("/health").json()
+    assert calls == ["embedding", "reranker"]
+    assert health["warmup"] == {
+        "embedding": {"loaded": True},
+        "reranker": {"loaded": True},
+    }

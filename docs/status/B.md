@@ -42,14 +42,17 @@ and remaining integration requests.
 - The requested five-item FakeLLM smoke run works, but its 0/5 deterministic
   score is test-only and is not product accuracy evidence. Pricing remains
   placeholder; report costs stay TBD.
-- `python -m pytest -q`: 73 passed. Eval validation verified the frozen hash.
+- `python -m pytest -q`: 83 passed after final-merge fixes. Eval validation
+  verified the frozen hash.
   Report and Evidence smoke checks produced TBD values for missing full runs.
 - `make` remains unavailable in this Windows environment; ran target commands
   directly. Full live/replay `eval-all` and reportable measurements are deferred
   to the final merge when human pricing/model inputs and recordings are ready.
 - The approved eval hash is recorded in `data/eval/FROZEN.sha256`. Limited-run
-  FakeLLM/placeholder reports were smoke-tested, then removed rather than
-  committed; regenerate them at the final merge with the full-run evidence.
+  FakeLLM eval artifacts were removed; the final cost report/write-up are
+  committed with costs and product metrics as `TBD`.
+- Final-merge fixes warm local models at real API startup and expose per-profile
+  metrics in `out/eval_summary.json` for reconciliation and scale tooling.
 
 See `docs/handoff/B_r3.md` for command outputs, output schemas, and remaining
 final-merge steps.

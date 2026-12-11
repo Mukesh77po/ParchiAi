@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import closing
+import json
 import os
 import socket
 import sqlite3
@@ -235,8 +236,23 @@ def main() -> int:
         except sqlite3.Error as exc:
             outcomes.append(_check("ledger assertions", False, type(exc).__name__))
 
+    passed = bool(outcomes) and all(outcomes)
+    result = {
+        "llm_mode": args.llm,
+        "passed": passed,
+        "restart_survived": len(outcomes) >= 7 and outcomes[6],
+        "test_only": args.llm == "fake",
+        "checks_passed": sum(outcomes),
+        "checks_total": len(outcomes),
+        "cost_usd": "TBD" if args.llm == "fake" else None,
+        "cost_reportable": False if args.llm == "fake" else "requires pricing audit",
+    }
+    output = ROOT / "out" / "gate_check.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Gate result: {sum(outcomes)}/{len(outcomes)} checks passed")
-    return 0 if all(outcomes) else 1
+    print(f"Wrote {output}")
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

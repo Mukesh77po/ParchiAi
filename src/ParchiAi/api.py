@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import logging
 import sqlite3
 import uuid
 from contextlib import asynccontextmanager
@@ -17,6 +18,8 @@ from ParchiAi.config import PLACEHOLDER_NOTICE, ROOT, load_pricing
 from ParchiAi.ledger import DEFAULT_DB_PATH, SUMMARY_STAGE
 from ParchiAi.pipeline import run_turn
 from ParchiAi.types import fmt_money
+
+logger = logging.getLogger(__name__)
 
 
 class ChatRequest(BaseModel):
@@ -79,6 +82,25 @@ def create_app() -> FastAPI:
             os.getenv("PARCHIAI_CACHE_BACKEND", "auto"),
             db_path=os.getenv("PARCHIAI_CACHE_DB", cache.DEFAULT_DB_PATH),
         )
+        application.state.warmup = {}
+        if os.getenv("STAGES", "real").casefold() == "real":
+            from ParchiAi import llm, rerank
+
+            for name, warm in (
+                ("embedding", llm.warm_embedding_model),
+                ("reranker", rerank.warm_reranker),
+            ):
+                try:
+                    application.state.warmup[name] = warm()
+                except Exception as exc:
+                    logger.warning(
+                        "startup model warmup failed",
+                        extra={"component": name, "error": type(exc).__name__},
+                    )
+                    application.state.warmup[name] = {
+                        "loaded": False,
+                        "error": type(exc).__name__,
+                    }
         yield
 
     app = FastAPI(title="ParchiAi", version="1.0", lifespan=lifespan)
@@ -205,6 +227,7 @@ def create_app() -> FastAPI:
             "status": "ok",
             "profile": os.getenv("PROFILE", "optimized"),
             "stages": os.getenv("STAGES", "real"),
+            "warmup": getattr(app.state, "warmup", {}),
             **placeholder,
         }
 

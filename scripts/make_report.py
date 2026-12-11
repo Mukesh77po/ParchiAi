@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +39,20 @@ def _json(path: Path) -> dict[str, Any] | None:
     except (OSError, json.JSONDecodeError):
         return None
     return value if isinstance(value, dict) else None
+
+
+def _eval_frozen(root: Path = ROOT) -> bool:
+    frozen_path = root / "data" / "eval" / "FROZEN.sha256"
+    eval_path = root / "data" / "eval" / "questions.jsonl"
+    if not frozen_path.exists() or not eval_path.exists():
+        return False
+    expected = None
+    for line in frozen_path.read_text(encoding="utf-8").splitlines():
+        value = line.strip().split()
+        if value and len(value[0]) == 64:
+            expected = value[0].casefold()
+            break
+    return expected == hashlib.sha256(eval_path.read_bytes()).hexdigest()
 
 
 def _percent(value) -> str:
@@ -78,19 +95,31 @@ def _mean_conversation_cost(run, currency: str) -> float | None:
     return sum(float(value) for value in values) / len(values)
 
 
-def _five_turn_cost(out_dir: Path, profile: str) -> tuple[float | None, float | None]:
-    data = _json(out_dir / "five_turn_costs.json")
-    if not data or data.get("pricing_reportable") is False:
+def _five_turn_cost(
+    out_dir: Path, profile: str, *, pricing_reportable: bool
+) -> tuple[float | None, float | None]:
+    ledger = out_dir / "ledger.sqlite"
+    if not pricing_reportable or not ledger.exists():
         return None, None
-    profiles = data.get("profiles") if isinstance(data.get("profiles"), dict) else data
-    value = profiles.get(profile, {}) if isinstance(profiles, dict) else {}
-    if not isinstance(value, dict):
+    try:
+        with closing(sqlite3.connect(f"file:{ledger}?mode=ro", uri=True)) as connection:
+            rows = connection.execute(
+                """SELECT session_id, COUNT(DISTINCT turn_index),
+                          SUM(cost_inr), SUM(cost_usd)
+                   FROM ledger
+                   WHERE profile=? AND shadow=0 AND stage <> 'turn_summary'
+                   GROUP BY session_id
+                   HAVING COUNT(DISTINCT turn_index)=5""",
+                (profile,),
+            ).fetchall()
+    except sqlite3.Error:
         return None, None
-    inr = value.get("cost_inr", value.get("inr"))
-    usd = value.get("cost_usd", value.get("usd"))
-    if not isinstance(inr, (int, float)) or not isinstance(usd, (int, float)):
+    if not rows:
         return None, None
-    return float(inr), float(usd)
+    return (
+        sum(float(row[2] or 0) for row in rows) / len(rows),
+        sum(float(row[3] or 0) for row in rows) / len(rows),
+    )
 
 
 def _accuracy_reportable(run) -> bool:
@@ -205,7 +234,9 @@ def build_report(out_dir: Path = OUT_DIR, root: Path = ROOT) -> tuple[str, str]:
         accuracy_ready = all(_accuracy_reportable(run) for run in runs.values())
 
         five_turn_costs = {
-            profile: _five_turn_cost(out_dir, profile)
+            profile: _five_turn_cost(
+                out_dir, profile, pricing_reportable=reportable_costs
+            )
             for profile in ("baseline_mid", "baseline_frontier", "optimized")
         }
         mid5 = five_turn_costs["baseline_mid"][0]
@@ -263,10 +294,21 @@ def build_report(out_dir: Path = OUT_DIR, root: Path = ROOT) -> tuple[str, str]:
                 f"{item.get('accuracy_delta_display', 'TBD')} |"
             )
         if not ablation_rows:
-            ablation_rows = ["| TBD | TBD | TBD |"]
+            ablation_rows = [
+                f"| {name} | TBD | TBD |"
+                for name in (
+                    "no_cache", "no_rerank", "no_router",
+                    "no_compression", "full_history",
+                )
+            ]
 
+        type_stats = (optimized or {}).get("aggregate", {}).get("by_type") or {}
         accuracy_rows = []
-        for kind, stats in ((optimized or {}).get("aggregate", {}).get("by_type") or {}).items():
+        for kind in (
+            "single_turn", "multi_turn", "clarification",
+            "out_of_policy", "paraphrase", "exception",
+        ):
+            stats = type_stats.get(kind, {})
             if not _accuracy_reportable(optimized):
                 accuracy = "TBD"
             else:
@@ -312,6 +354,20 @@ def build_report(out_dir: Path = OUT_DIR, root: Path = ROOT) -> tuple[str, str]:
         clarification_correct = _type_rate(
             optimized, "clarification", "clarification_correct"
         )
+        if _accuracy_reportable(optimized):
+            cache_rate_text = _percent(
+                (optimized.get("aggregate") or {}).get(
+                    "cache_hit_rate_paraphrase_percent"
+                )
+            )
+            small_handle_text = _percent(
+                (optimized.get("aggregate") or {}).get(
+                    "small_model_handle_rate_percent"
+                )
+            )
+        else:
+            cache_rate_text = "TBD"
+            small_handle_text = "TBD"
         report = f"""# ParchiAi cost and quality report
 
 {notice}
@@ -328,9 +384,11 @@ def build_report(out_dir: Path = OUT_DIR, root: Path = ROOT) -> tuple[str, str]:
 - **Groundedness:** {groundedness}
 - **Correct refusals (out-of-policy items):** {refusal_correct}
 - **Correct clarifications:** {clarification_correct}
+- **Cache hit rate (paraphrase pairs only):** {cache_rate_text}
+- **Small-model handle rate:** {small_handle_text}
 - **Estimated-token share:** {_stage_estimated_fraction(optimized)}
 
-Mean per-evaluation-question cost is not a measured five-turn conversation cost. The five-turn value remains TBD unless `out/five_turn_costs.json` is produced from a reportable ledger.
+Mean per-evaluation-question cost is not a measured five-turn conversation cost. The five-turn value remains TBD unless a reportable `out/ledger.sqlite` contains a conversation with exactly five turns for that profile.
 
 ### Mean cost per evaluated question (not the five-turn KPI)
 
@@ -362,7 +420,7 @@ Mean per-evaluation-question cost is not a measured five-turn conversation cost.
 
 The cache statistic is measured only on questions labelled `paraphrase`, not estimated general production traffic.
 
-## Infrastructure and scale
+## Infrastructure, scale, and allocation assumptions
 
 - Ingestion/host allocation inputs: {_infra_text(pricing)}
 - Scale projection: {_scale_text(pricing)}
@@ -373,7 +431,7 @@ The cache statistic is measured only on questions labelled `paraphrase`, not est
 - Baseline mid model: {_profile_model(pricing, 'baseline_mid')}
 - Baseline frontier model: {_profile_model(pricing, 'baseline_frontier')}
 - Human-recorded baseline model rationale: {pricing.get('baseline_model_rationale') or 'TBD'}
-- Eval frozen: {bool(optimized and optimized.get('eval_frozen'))}
+- Eval frozen: {_eval_frozen(root)}
 - Accuracy is shown only for live/replay runs on the frozen set; FakeLLM runs remain test-only.
 - Judge costs are kept separately in `out/judge_cost.json` and are never added to product ledger totals.
 

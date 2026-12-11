@@ -25,6 +25,7 @@ report:
 
 reproduce:
 	$(MAKE) eval-all LLM=replay JUDGE=replay
+	$(PYTHON) scripts/reproduce.py
 	$(MAKE) report
 
 reproduce-live:

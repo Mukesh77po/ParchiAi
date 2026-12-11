@@ -56,11 +56,13 @@ def rewrite(query, entities, ledger):
     started = time.perf_counter()
     usage: dict[str, Any] = {}
     token_source = "estimated"
+    replayed = False
     error_name: str | None = None
     try:
         response = llm.chat(messages, model="small", temperature=0.0, max_tokens=60)
         usage = dict(response.usage or {})
         token_source = response.token_source
+        replayed = bool(getattr(response, "replayed", False))
         rewritten = str(response.content or "").strip().strip('"')
         if not rewritten or _UNCERTAIN.search(rewritten) or len(rewritten) > 500:
             rewritten = raw_query
@@ -90,6 +92,7 @@ def rewrite(query, entities, ledger):
                 "low_confidence": low_confidence,
                 "error": error_name,
                 "max_output_tokens": 60,
+                "replayed": replayed,
             },
         )
     return rewritten or raw_query

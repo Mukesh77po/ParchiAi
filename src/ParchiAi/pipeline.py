@@ -291,7 +291,10 @@ def _summarizer(ledger):
             output_tokens=int(usage.get("completion_tokens", 0) or 0),
             latency_ms=(time.perf_counter() - started) * 1000.0,
             token_source=response.token_source,
-            meta={"operation": "rolling_summary"},
+            meta={
+                "operation": "rolling_summary",
+                "replayed": bool(getattr(response, "replayed", False)),
+            },
         )
         return response.content
 

@@ -149,6 +149,7 @@ def _run_environment(
     temp_dir: Path,
     seed: int,
     pricing_path: Path,
+    ledger_path: Path,
     disables: list[str] | None = None,
     cache_threshold: float | None = None,
 ):
@@ -169,7 +170,7 @@ def _run_environment(
     fake_llm = None
     os.environ["STAGES"] = "real"
     os.environ["PARCHIAI_SESSION_DB"] = str(temp_dir / "sessions.sqlite")
-    os.environ["PARCHIAI_LEDGER_DB"] = str(temp_dir / "ledger.sqlite")
+    os.environ["PARCHIAI_LEDGER_DB"] = str(ledger_path)
     os.environ["PARCHIAI_CACHE_DB"] = str(temp_dir / "cache.sqlite")
     os.environ["PARCHIAI_CACHE_BACKEND"] = "sqlite"
     os.environ["PARCHIAI_PRICING_PATH"] = str(pricing_path)
@@ -277,9 +278,9 @@ def _judge(
     answer: str,
     rubric: str,
     seed: int,
-) -> tuple[dict[str, Any], int, int, str]:
+) -> tuple[dict[str, Any], int, int, str, bool]:
     if judge_mode == "none":
-        return {"status": "not_run"}, 0, 0, "n/a"
+        return {"status": "not_run"}, 0, 0, "n/a", False
     from ParchiAi import llm
 
     prompt = {
@@ -327,6 +328,7 @@ def _judge(
         int(usage.get("prompt_tokens", 0) or 0),
         int(usage.get("completion_tokens", 0) or 0),
         str(getattr(response, "token_source", "estimated")),
+        bool(getattr(response, "replayed", False)),
     )
 
 
@@ -356,6 +358,16 @@ def _judge_cost(
         input_tokens * float(input_rate) + output_tokens * float(output_rate)
     ) / 1_000_000
     return cost_usd, cost_usd * float(fx)
+
+
+def _read_output_json(path: Path) -> dict[str, Any] | None:
+    if not path.exists():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def _write_judge_aggregate(
@@ -407,6 +419,159 @@ def _write_judge_aggregate(
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def _summary_profile(run: dict[str, Any] | None, profile: str) -> dict[str, Any]:
+    if not run:
+        return {"profile": profile, "available": False}
+    items = run.get("items") or []
+    reportable = bool(run.get("pricing_reportable"))
+    cost_inr_values = [item.get("total_cost_inr") for item in items]
+    cost_usd_values = [item.get("total_cost_usd") for item in items]
+    mean_inr = (
+        sum(cost_inr_values) / len(cost_inr_values)
+        if reportable and items and all(isinstance(v, (int, float)) for v in cost_inr_values)
+        else None
+    )
+    mean_usd = (
+        sum(cost_usd_values) / len(cost_usd_values)
+        if reportable and items and all(isinstance(v, (int, float)) for v in cost_usd_values)
+        else None
+    )
+    quality_ready = bool(run.get("eval_frozen") and run.get("llm_mode") in {"live", "replay"})
+    paraphrases = [item for item in items if item.get("type") == "paraphrase"]
+    paraphrase_hit_rate = (
+        sum(bool(item.get("cache_hit")) for item in paraphrases) / len(paraphrases) * 100
+        if quality_ready and paraphrases else None
+    )
+    generated = [
+        stage
+        for item in items
+        for stage in item.get("stage_costs", [])
+        if stage.get("stage") == "generate"
+    ]
+    small_model_handle_rate = (
+        sum(stage.get("model") == "small" and not stage.get("escalated")
+            for stage in generated) / len(generated) * 100
+        if quality_ready and generated else None
+    )
+    accuracy = run.get("aggregate", {}).get("accuracy") if quality_ready else None
+    node = {
+        "profile": profile,
+        "available": True,
+        "eval_frozen": bool(run.get("eval_frozen")),
+        "eval_sha256": run.get("eval_sha256"),
+        "llm_mode": run.get("llm_mode"),
+        "questions_evaluated": len(items),
+        "mean_cost_inr_per_conversation": mean_inr,
+        "mean_cost_usd_per_conversation": mean_usd,
+        "accuracy": accuracy,
+        "optimized_accuracy_percent": accuracy * 100 if accuracy is not None else None,
+        "cache_hit_rate_paraphrase_percent": paraphrase_hit_rate,
+        "small_model_handle_rate_percent": small_model_handle_rate,
+    }
+    if profile == "optimized":
+        node["optimized_cost_inr_per_conversation"] = mean_inr
+        node["optimized_cost_usd_per_conversation"] = mean_usd
+    elif profile == "baseline_mid":
+        node["baseline_mid_cost_inr_per_conversation"] = mean_inr
+        node["baseline_mid_cost_usd_per_conversation"] = mean_usd
+        node["baseline_cost_inr_per_conversation"] = mean_inr
+        node["baseline_cost_usd_per_conversation"] = mean_usd
+    return node
+
+
+def _write_eval_summary(out_dir: Path) -> None:
+    profiles = {
+        profile: _summary_profile(
+            _read_output_json(out_dir / f"eval_{profile}.json"), profile
+        )
+        for profile in ("baseline_mid", "baseline_frontier", "optimized")
+    }
+    base = profiles["baseline_mid"]
+    optimized = profiles["optimized"]
+    savings = None
+    baseline_cost = base.get("mean_cost_inr_per_conversation")
+    optimized_cost = optimized.get("mean_cost_inr_per_conversation")
+    if (
+        isinstance(baseline_cost, (int, float))
+        and isinstance(optimized_cost, (int, float))
+        and baseline_cost > 0
+    ):
+        savings = (baseline_cost - optimized_cost) / baseline_cost * 100
+    summary = {
+        "profiles": profiles,
+        "savings_percent": savings,
+        "eval_file": str(EVAL_PATH.relative_to(ROOT)),
+        "eval_frozen_sha256": expected_eval_hash(FROZEN_PATH),
+        "eval_frozen": bool(
+            profiles["optimized"].get("eval_frozen")
+            and profiles["baseline_mid"].get("eval_frozen")
+            and profiles["baseline_frontier"].get("eval_frozen")
+        ),
+        "pricing_reportable": all(
+            bool(report and report.get("pricing_reportable"))
+            for report in (
+                _read_output_json(out_dir / "eval_baseline_mid.json"),
+                _read_output_json(out_dir / "eval_baseline_frontier.json"),
+                _read_output_json(out_dir / "eval_optimized.json"),
+            )
+        ),
+    }
+    (out_dir / "eval_summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _write_eval_evidence(report: dict[str, Any], out_dir: Path) -> None:
+    """Write DOD/Evidence-friendly answer and quality artifacts for base optimized."""
+    if report.get("profile") != "optimized" or report.get("disable"):
+        return
+    answer_path = out_dir / "eval_answers.jsonl"
+    with answer_path.open("w", encoding="utf-8") as stream:
+        for item in report.get("items", []):
+            stream.write(json.dumps({
+                "question_id": item.get("id"),
+                "type": item.get("type"),
+                "answer": item.get("answer", ""),
+                "citations": item.get("citations", []),
+                "refused": bool(item.get("refused")),
+                "clarification_requested": bool(item.get("clarification_requested")),
+                "deterministic": item.get("deterministic", {}),
+            }, ensure_ascii=False) + "\n")
+    aggregate = report.get("aggregate", {})
+    complete = aggregate.get("count") == 40 and bool(report.get("eval_frozen"))
+    reportable = (
+        complete
+        and report.get("llm_mode") in {"live", "replay"}
+    )
+    quality = {
+        "profile": report.get("profile"),
+        "reportable": bool(reportable),
+        "test_only": not bool(reportable),
+        "llm_mode": report.get("llm_mode"),
+        "eval_frozen": bool(report.get("eval_frozen")),
+        "questions_evaluated": aggregate.get("count", 0),
+        "accuracy": aggregate.get("accuracy") if reportable else None,
+        "groundedness": aggregate.get("grounded") if reportable else None,
+        "by_type": aggregate.get("by_type", {}),
+        "refusal_correctness": (
+            aggregate.get("by_type", {}).get("out_of_policy", {}).get("correct", 0)
+            / max(1, aggregate.get("by_type", {}).get("out_of_policy", {}).get("count", 0))
+            if reportable else None
+        ),
+        "clarification_correctness": (
+            aggregate.get("by_type", {}).get("clarification", {}).get("correct", 0)
+            / max(1, aggregate.get("by_type", {}).get("clarification", {}).get("count", 0))
+            if reportable else None
+        ),
+        "note": "Only complete, frozen live/replay evaluation is reportable.",
+    }
+    (out_dir / "quality_report.json").write_text(
+        json.dumps(quality, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
 def evaluate(
     *,
     profile: str,
@@ -419,6 +584,7 @@ def evaluate(
     eval_path: Path = EVAL_PATH,
     frozen_path: Path = FROZEN_PATH,
     pricing_path: Path | None = None,
+    ledger_path: Path | None = None,
     cache_threshold: float | None = None,
     output_dir: Path | None = None,
     save_output: bool = True,
@@ -444,6 +610,7 @@ def evaluate(
     judge_tokens_out = 0
     judge_sources: Counter[str] = Counter()
     judge_rows = 0
+    judge_replayed_rows = 0
     stage_totals: dict[str, dict[str, float]] = defaultdict(
         lambda: {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0,
                  "cost_inr": 0.0, "latency_ms": 0.0, "rows": 0}
@@ -457,11 +624,17 @@ def evaluate(
         prefix="parchia-eval-", ignore_cleanup_errors=True
     ) as temporary:
         temp_dir = Path(temporary)
+        active_ledger_path = ledger_path or (
+            OUT_DIR / "ledger.sqlite"
+            if llm_mode in {"live", "replay"}
+            else temp_dir / "ledger.sqlite"
+        )
         with _run_environment(
             llm_mode=llm_mode,
             temp_dir=temp_dir,
             seed=seed,
             pricing_path=pricing_path,
+            ledger_path=active_ledger_path,
             disables=disables,
             cache_threshold=cache_threshold,
         ):
@@ -496,6 +669,15 @@ def evaluate(
                         aggregate["rows"] += 1
                 final = turn_results[-1]
                 deterministic = deterministic_score(question, final)
+                generation_costs = [
+                    stage for turn_result in turn_results
+                    for stage in turn_result.stage_costs
+                    if stage.stage == "generate"
+                ]
+                small_model_handled = bool(generation_costs) and all(
+                    stage.model == "small" and not stage.escalated
+                    for stage in generation_costs
+                )
                 kind = question["expected"].get("type", "unknown")
                 should_judge = (
                     judge_mode != "none"
@@ -503,10 +685,11 @@ def evaluate(
                     and deterministic["correct"]
                 )
                 if should_judge:
-                    free_text_judge, input_tokens, output_tokens, source = _judge(
+                    free_text_judge, input_tokens, output_tokens, source, judge_replayed = _judge(
                         judge_mode, question, final.answer, rubric, seed
                     )
                     judge_rows += 1
+                    judge_replayed_rows += int(judge_replayed)
                     judge_tokens_in += input_tokens
                     judge_tokens_out += output_tokens
                     judge_sources[source] += 1
@@ -517,6 +700,23 @@ def evaluate(
                     }
                     input_tokens = output_tokens = 0
                     source = "n/a"
+                    judge_replayed = False
+                model_call_rows = [
+                    stage
+                    for turn in turn_results
+                    for stage in turn.stage_costs
+                    if stage.model is not None
+                    and stage.stage in {"rewrite", "generate", "context_compress"}
+                ]
+                if llm_mode == "replay":
+                    item_replayed = all(
+                        bool(stage.meta.get("replayed"))
+                        for stage in model_call_rows
+                    )
+                elif llm_mode == "fake":
+                    item_replayed = False
+                else:
+                    item_replayed = False
                 details.append({
                     "id": question["id"],
                     "type": question["expected"].get("type", "unknown"),
@@ -527,6 +727,8 @@ def evaluate(
                     "refused": final.refused,
                     "clarification_requested": final.clarification_requested,
                     "cache_hit": any(turn.cache_hit for turn in turn_results),
+                    "small_model_handled": small_model_handled,
+                    "replayed": item_replayed,
                     "deterministic": deterministic,
                     "free_text_judge": free_text_judge,
                     "stage_costs": [
@@ -537,6 +739,8 @@ def evaluate(
                             "output_tokens": cost.output_tokens,
                             "token_source": cost.token_source,
                             "latency_ms": cost.latency_ms,
+                            "cache_hit": cost.cache_hit,
+                            "escalated": cost.escalated,
                             "cost_usd": cost.cost_usd if cost_reportable else None,
                             "cost_inr": cost.cost_inr if cost_reportable else None,
                         }
@@ -576,6 +780,33 @@ def evaluate(
         ),
         "by_type": dict(by_type),
     }
+    paraphrases = [item for item in details if item.get("type") == "paraphrase"]
+    live_quality = llm_mode in {"live", "replay"} and hash_matches
+    aggregate["paraphrase_count"] = len(paraphrases)
+    aggregate["paraphrase_cache_hits"] = sum(
+        bool(item.get("cache_hit")) for item in paraphrases
+    )
+    aggregate["cache_hit_rate_paraphrase_percent"] = (
+        aggregate["paraphrase_cache_hits"] / len(paraphrases) * 100
+        if live_quality and paraphrases else None
+    )
+    aggregate["small_model_handled_questions"] = sum(
+        bool(item.get("small_model_handled")) for item in details
+    )
+    aggregate["small_model_handle_rate_percent"] = (
+        aggregate["small_model_handled_questions"] / len(details) * 100
+        if live_quality and details else None
+    )
+    if cost_reportable and details:
+        aggregate["mean_cost_inr_per_conversation"] = sum(
+            float(item["total_cost_inr"]) for item in details
+        ) / len(details)
+        aggregate["mean_cost_usd_per_conversation"] = sum(
+            float(item["total_cost_usd"]) for item in details
+        ) / len(details)
+    else:
+        aggregate["mean_cost_inr_per_conversation"] = None
+        aggregate["mean_cost_usd_per_conversation"] = None
     judge_usd, judge_inr = (
         _judge_cost(pricing, judge_tokens_in, judge_tokens_out)
         if judge_mode in {"live", "replay"} else (None, None)
@@ -585,6 +816,7 @@ def evaluate(
         "disable": list(disables or []),
         "cache_similarity": cache_threshold,
         "llm_mode": llm_mode,
+        "offline": llm_mode == "replay",
         "seed": seed,
         "temperature": 0.0,
         "eval_file": str(Path(eval_path).relative_to(ROOT)) if Path(eval_path).is_relative_to(ROOT) else str(eval_path),
@@ -593,6 +825,10 @@ def evaluate(
         "eval_frozen": bool(hash_matches),
         "allow_modified_eval": bool(allow_modified_eval and not hash_matches),
         "pricing_reportable": cost_reportable,
+        "ledger_path": (
+            str(ledger_path or OUT_DIR / "ledger.sqlite")
+            if llm_mode in {"live", "replay"} else "temporary test ledger"
+        ),
         "pricing_notice": (
             PLACEHOLDER_NOTICE if placeholder else
             ("FakeLLM run — cost not reportable" if llm_mode == "fake" else "")
@@ -614,6 +850,7 @@ def evaluate(
             "input_tokens": judge_tokens_in,
             "output_tokens": judge_tokens_out,
             "token_sources": dict(judge_sources),
+            "replayed_calls": judge_replayed_rows,
             "cost_usd": judge_usd if judge_usd is not None else "TBD",
             "cost_inr": judge_inr if judge_inr is not None else "TBD",
             "cost_file": "out/judge_cost.json",
@@ -647,6 +884,8 @@ def evaluate(
             run_key=run_key,
             run_cost=report["judge"],
         )
+        _write_eval_summary(destination)
+        _write_eval_evidence(report, destination)
     return report
 
 
@@ -666,6 +905,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--eval", type=Path, default=EVAL_PATH)
     parser.add_argument("--frozen", type=Path, default=FROZEN_PATH)
     parser.add_argument("--pricing", type=Path)
+    parser.add_argument("--ledger", type=Path)
     parser.add_argument("--cache-threshold", type=float)
     args = parser.parse_args(argv)
     try:
@@ -680,6 +920,7 @@ def main(argv: list[str] | None = None) -> int:
             eval_path=args.eval,
             frozen_path=args.frozen,
             pricing_path=args.pricing,
+            ledger_path=args.ledger,
             cache_threshold=args.cache_threshold,
         )
     except (EvalFreezeError, RuntimeError, ValueError, OSError) as exc:

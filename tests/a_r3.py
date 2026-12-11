@@ -113,8 +113,8 @@ def test_reconcile_deck_marks_missing_metrics_tbd_and_never_copies_targets(tmp_p
     assert "Pricing reportable: no" in report
     assert "## baseline_cost: CONFIRMED" not in report
     assert "## optimized_cost: CONFIRMED" not in report
-    assert "## evaluation_size: DIVERGES" in report
-    assert "set contains 40 questions but is not frozen" in report
+    assert "## evaluation_size: CONFIRMED" in report
+    assert "Results use a frozen set of 40 evaluation questions" in report
 
 
 def test_measured_qph_config_update_changes_only_the_requested_value(tmp_path):

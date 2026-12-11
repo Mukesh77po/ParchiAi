@@ -84,14 +84,17 @@ def _check_answer_grounding() -> tuple[bool, str]:
                 answers.append(json.loads(line))
     except (OSError, json.JSONDecodeError) as error:
         return False, f"could not parse {answer_file}: {type(error).__name__}"
-    every_answer_cited = all(
-        bool(row.get("refused") or row.get("citations"))
-        and (
+    def grounded_or_clarified(row):
+        if row.get("clarification_requested") or row.get("type") == "clarification":
+            return bool(row.get("clarification_requested")) and str(
+                row.get("answer", "")
+            ).count("?") == 1
+        return bool(row.get("refused") or row.get("citations")) and (
             row.get("refused")
             or ("§" in str(row.get("answer", "")) and "[" in str(row.get("answer", "")))
         )
-        for row in answers
-    )
+
+    every_answer_cited = all(grounded_or_clarified(row) for row in answers)
     refused_gap_ids = {
         str(row.get("question_id") or row.get("id"))
         for row in answers if row.get("refused") is True
@@ -210,6 +213,25 @@ def _check_cost_report() -> tuple[bool, str]:
     return has_assumptions and has_limits, f"{path} (assumptions={has_assumptions}, limitations={has_limits})"
 
 
+def _check_quality_report() -> tuple[bool, str]:
+    path, data = _read_json([
+        OUT / "quality_report.json",
+        OUT / "quality_report.md",
+    ])
+    if path is None:
+        return False, "quality report is missing"
+    if not isinstance(data, dict):
+        return False, f"{path} is not a reportable JSON quality artifact"
+    reportable = bool(data.get("reportable"))
+    accuracy = data.get("accuracy")
+    frozen = bool(data.get("eval_frozen"))
+    passed = reportable and frozen and isinstance(accuracy, (int, float))
+    return passed, (
+        f"{path} (reportable={reportable}, frozen={frozen}, accuracy="
+        f"{accuracy if accuracy is not None else 'TBD'})"
+    )
+
+
 def _check_deck() -> tuple[bool, str]:
     path = OUT / "deck_reconciliation.md"
     return path.exists(), str(path) if path.exists() else f"{path} is missing"
@@ -222,9 +244,7 @@ def evaluate() -> dict[str, tuple[bool, str]]:
         "savings_evidence.md", "savings_evidence.json", "eval_summary.json",
     ))
     optimization_writeup = (ROOT / "WRITEUP.md").exists() or (OUT / "optimization_writeup.md").exists()
-    quality_report = any((OUT / name).exists() for name in (
-        "quality_report.md", "quality_report.json", "accuracy_by_type.csv",
-    ))
+    quality_report = _check_quality_report()
     return {
         "make reproduce works": _check_replay(),
         "gate check passes including after restart": _check_gate(),
@@ -239,7 +259,7 @@ def evaluate() -> dict[str, tuple[bool, str]]:
         "deliverable: cost breakdown": (cost_report, "cost report artifact"),
         "deliverable: savings evidence": (savings, "eval/savings evidence artifact"),
         "deliverable: optimization write-up": (optimization_writeup, "WRITEUP.md or out/optimization_writeup.md"),
-        "deliverable: quality report": (quality_report, "quality/accuracy report artifact"),
+        "deliverable: quality report": quality_report,
     }
 
 

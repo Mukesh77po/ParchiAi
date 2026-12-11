@@ -62,15 +62,68 @@ def test_deterministic_clarification_does_not_require_policy_citation():
 
 def test_fake_judge_output_is_explicitly_unscored():
     item = {"id": "Q", "turns": ["What is covered?"], "expected": {}}
-    result, input_tokens, output_tokens, source = run_eval._judge(
+    result, input_tokens, output_tokens, source, replayed = run_eval._judge(
         "fake", item, "Example answer.", "Rubric", 2026
     )
     assert result["quality"] == "not_scored"
     assert input_tokens > 0
     assert output_tokens > 0
     assert source == "estimated"
+    assert replayed is False
 
 
 def test_judge_cost_is_tbd_for_placeholder_pricing():
     pricing = {"_placeholder_pricing": True, "usd_to_inr": 80}
     assert run_eval._judge_cost(pricing, 100, 50) == (None, None)
+
+
+def test_eval_summary_exposes_reconciliation_and_scale_metrics(tmp_path):
+    run = {
+        "profile": "optimized",
+        "eval_frozen": True,
+        "llm_mode": "replay",
+        "pricing_reportable": True,
+        "aggregate": {"accuracy": 0.9},
+        "items": [
+            {
+                "type": "paraphrase",
+                "cache_hit": True,
+                "total_cost_inr": 1.25,
+                "total_cost_usd": 0.0125,
+                "stage_costs": [
+                    {"stage": "generate", "model": "small", "escalated": False}
+                ],
+            }
+        ],
+    }
+    (tmp_path / "eval_optimized.json").write_text(
+        json.dumps(run), encoding="utf-8"
+    )
+    run_eval._write_eval_summary(tmp_path)
+    summary = json.loads((tmp_path / "eval_summary.json").read_text(encoding="utf-8"))
+    optimized = summary["profiles"]["optimized"]
+    assert optimized["mean_cost_inr_per_conversation"] == 1.25
+    assert optimized["optimized_cost_usd_per_conversation"] == 0.0125
+    assert optimized["cache_hit_rate_paraphrase_percent"] == 100
+    assert optimized["small_model_handle_rate_percent"] == 100
+
+
+def test_limited_fakellm_run_writes_only_nonreportable_evidence(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("ALLOW_PLACEHOLDER_PRICING", "1")
+    report = run_eval.evaluate(
+        profile="optimized",
+        limit=1,
+        llm_mode="fake",
+        judge_mode="none",
+        output_dir=tmp_path / "out",
+    )
+    assert report["eval_frozen"] is True
+    assert report["aggregate"]["count"] == 1
+    assert report["pricing_reportable"] is False
+    assert report["items"][0]["total_cost_inr"] is None
+    assert (tmp_path / "out" / "eval_optimized.json").exists()
+    assert (tmp_path / "out" / "eval_summary.json").exists()
+    assert (tmp_path / "out" / "eval_answers.jsonl").exists()
+    assert (tmp_path / "out" / "quality_report.json").exists()

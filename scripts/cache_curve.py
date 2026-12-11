@@ -111,9 +111,10 @@ def run_curve(
         })
     output = {
         "profile": profile,
-            "llm_mode": llm_mode,
-            "quality_reportable": llm_mode in {"live", "replay"},
+        "llm_mode": llm_mode,
+        "quality_reportable": llm_mode in {"live", "replay"},
         "chosen_threshold": selected,
+        "threshold": selected,
         "paraphrase_pair_caveat": (
             "Hit rate is measured only on eval questions labelled paraphrase; "
             "it is not a general production traffic hit-rate estimate."

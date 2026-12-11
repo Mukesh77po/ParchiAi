@@ -29,7 +29,7 @@
 `python -m pytest -q`
 
 ```text
-73 passed, 1 warning
+82 passed, 1 warning
 ```
 
 The warning is Chroma's third-party deprecation warning.
@@ -87,13 +87,20 @@ were run instead.
   or the run is FakeLLM.
 - `out/judge_cost.json`: judge token/cost aggregation, with
   `ledger_included: false`.
+- `out/eval_summary.json`: cross-profile cost/accuracy/cache/small-model metrics
+  for reconciliation. Live/replay runs append product stage rows to
+  `out/ledger.sqlite`; fake-mode values stay non-reportable.
+- Optimized evaluation also writes `out/eval_answers.jsonl` and
+  `out/quality_report.json`; limited/fake output is marked non-reportable. Gate
+  and replay drivers persist `out/gate_check.json` and `out/reproduce.json` for
+  the definition-of-done checker.
 - `out/ablation.json`, `out/cache_curve.json`, and `out/cache_curve.svg`:
   marginal ablations and threshold sweep. Cache hit-rate caveat is limited to
   paraphrase pairs; fake-run accuracy-on-hits remains TBD.
 - `python scripts/make_report.py`: writes `out/cost_report.md` and generated
-  `WRITEUP.md`. The five-turn costs remain TBD unless a reportable ledger-derived
-  `out/five_turn_costs.json` is present. Do not treat a mean over eval questions
-  as a measured five-turn conversation.
+  `WRITEUP.md`. Five-turn costs are derived only from reportable ledger sessions
+  with exactly five turn indices. Do not treat a mean over eval questions as a
+  measured five-turn conversation.
 - `make reproduce` uses recorded offline requests; `make reproduce-live` is for
   the final live run. Full `make eval-all` has not been run locally.
 - The FakeLLM/placeholder smoke outputs were removed after validation and are
