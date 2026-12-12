@@ -1,5 +1,18 @@
 # Evaluation Protocol — v1 development and v2 held-out test
 
+## Fixed product cost budget
+
+- Team-declared budget: **₹1.00 ($0.011) per five-turn product conversation**,
+  equivalent to **₹0.20 ($0.0021) per turn**. This target is fixed and must not
+  be changed in response to measured results.
+- The target is read from `cost_budget_inr` in `config/pricing.yaml`. It is an
+  all-in product cost target; judge and evaluation costs are excluded.
+- The repository's five-turn cost definition is retained: use ledger
+  conversations with exactly five user turns, then compute the mean and its
+  bootstrap interval across eligible conversations. The scripted five-turn
+  demo story is also reported separately as a reproducible example; it does
+  not replace the across-conversation estimate.
+
 ## Current state and provenance
 
 - The original `data/eval/questions.jsonl` (v1, 40 questions) existed and was

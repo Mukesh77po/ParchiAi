@@ -3,6 +3,8 @@
 retrieved_from: "Anthropic model pages and Gemini Developer API pricing (sources below)"
 retrieved_on: "2026-12-12"
 currency: INR
+# Fixed by the team for Prompt 6; not an observed price or a tuning target.
+cost_budget_inr: 1.00
 usd_to_inr: TBD
 usd_to_inr_retrieved_from: TBD
 usd_to_inr_retrieved_on: "2026-12-12"
