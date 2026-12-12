@@ -70,6 +70,7 @@ def test_sqlite_and_redis_share_miss_store_hit_contract(tmp_path, backend):
         {"answer": "₹7,000 [03_accommodation.md §3.2]",
          "citations": ["03_accommodation.md §3.2"]},
         ledger,
+        verified=True,
     )
     hit = cache.lookup(_scope(), vector, ledger)
 
@@ -89,7 +90,7 @@ def test_scope_and_policy_version_isolation(tmp_path):
     cache.configure_cache("sqlite", db_path=tmp_path / "cache.sqlite")
     ledger = CaptureLedger()
     vector = [0.0, 1.0]
-    cache.store(_scope(), vector, "L3 answer", ledger)
+    cache.store(_scope(), vector, "L3 answer", ledger, verified=True)
 
     assert cache.lookup(_scope(grade="L1"), vector, ledger) is None
     assert cache.lookup(_scope(grade="L4"), vector, ledger) is None
@@ -102,7 +103,7 @@ def test_threshold_can_be_overridden_per_lookup(tmp_path):
     cache.reset_cache()
     cache.configure_cache("sqlite", db_path=tmp_path / "cache.sqlite")
     ledger = CaptureLedger()
-    cache.store(_scope(), [1.0, 0.0], "answer", ledger)
+    cache.store(_scope(), [1.0, 0.0], "answer", ledger, verified=True)
 
     assert cache.lookup(_scope(cache_similarity=0.99), [0.95, 0.31], ledger) is None
     hit = cache.lookup(_scope(cache_similarity=0.90), [0.95, 0.31], ledger)
@@ -132,8 +133,19 @@ def test_unreachable_redis_falls_back_silently_to_sqlite(tmp_path):
         "redis", db_path=tmp_path / "cache.sqlite", redis_client=DownRedis()
     )
     assert cache.backend_name() == "sqlite"
-    cache.store(_scope(), [1.0], "local", None)
+    cache.store(_scope(), [1.0], "local", None, verified=True)
     assert cache.lookup(_scope(), [1.0], None).answer == "local"
+    cache.reset_cache()
+
+
+def test_unverified_answers_are_never_cached_or_served(tmp_path):
+    cache.reset_cache()
+    cache.configure_cache("sqlite", db_path=tmp_path / "cache.sqlite")
+    ledger = CaptureLedger()
+    cache.store(_scope(), [1.0, 0.0], "unverified answer", ledger)
+    assert cache.lookup(_scope(), [1.0, 0.0], ledger) is None
+    cache.store(_scope(), [1.0, 0.0], "verified answer", ledger, verified=True)
+    assert cache.lookup(_scope(), [1.0, 0.0], ledger).answer == "verified answer"
     cache.reset_cache()
 
 

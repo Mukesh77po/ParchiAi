@@ -58,8 +58,8 @@ def cache_lookup(scope, query_vec, ledger):
     return cache.lookup(scope, query_vec, ledger)
 
 
-def cache_store(scope, query_vec, answer, ledger):
-    cache.store(scope, query_vec, answer, ledger)
+def cache_store(scope, query_vec, answer, ledger, **kwargs):
+    cache.store(scope, query_vec, answer, ledger, **kwargs)
 
 
 def rewrite(query, entities, ledger):

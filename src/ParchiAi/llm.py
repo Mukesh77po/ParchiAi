@@ -96,6 +96,93 @@ def _model_name(model_ref: str | dict[str, Any] | None) -> str:
         return ""
 
 
+def _model_config(model_ref: str | dict[str, Any] | None) -> tuple[str, dict[str, Any]]:
+    """Resolve a model alias to provider settings without requiring credentials."""
+    if isinstance(model_ref, dict):
+        config = dict(model_ref)
+        return str(config.get("model") or config.get("ref") or ""), config
+    ref = str(model_ref or "large")
+    try:
+        models = load_pricing(enforce=False).get("models", {})
+        key = ref
+        visited: set[str] = set()
+        while key in models and isinstance(models[key], dict) and models[key].get("ref"):
+            if key in visited:
+                raise ValueError(f"Cyclic model reference in pricing: {ref}")
+            visited.add(key)
+            key = str(models[key]["ref"])
+        details = models.get(key, {})
+        config = dict(details) if isinstance(details, dict) else {}
+        configured_model = config.get("model")
+        if configured_model and str(configured_model).upper() != "TBD":
+            return str(configured_model), config
+        if ref not in {"small", "large", "baseline_mid", "baseline_frontier", "judge"}:
+            config.setdefault("model", ref)
+            return ref, config
+        return str(os.getenv(f"{key.upper()}_MODEL", "")), config
+    except (OSError, ValueError):
+        return (ref if ref not in {"small", "large", "baseline_mid",
+                                  "baseline_frontier", "judge"} else ""), {}
+
+
+def _normalize_usage(
+    provider: str,
+    usage: Any,
+    messages: list[dict[str, Any]],
+    content: str,
+) -> tuple[dict[str, Any], str]:
+    """Normalize provider usage while retaining legacy prompt/completion aliases."""
+    usage = usage if isinstance(usage, dict) else {}
+    if provider == "anthropic":
+        uncached = usage.get("input_tokens")
+        cache_read = usage.get("cache_read_input_tokens", 0)
+        cache_write = usage.get("cache_creation_input_tokens", 0)
+        output = usage.get("output_tokens")
+        complete = uncached is not None and output is not None
+        cached = int(cache_read or 0)
+        total_input = int(uncached or 0) + cached + int(cache_write or 0)
+    elif provider == "gemini":
+        total_input = usage.get("promptTokenCount")
+        output = int(usage.get("candidatesTokenCount", 0) or 0) + int(
+            usage.get("thoughtsTokenCount", 0) or 0
+        )
+        cached = int(usage.get("cachedContentTokenCount", 0) or 0)
+        complete = total_input is not None and usage.get("candidatesTokenCount") is not None
+    else:
+        total_input = usage.get("prompt_tokens", usage.get("input_tokens"))
+        output = usage.get("completion_tokens", usage.get("output_tokens"))
+        details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details") or {}
+        cached = int(details.get("cached_tokens", details.get("cache_read_input_tokens", 0)) or 0)
+        complete = total_input is not None and output is not None
+    if not complete:
+        total_input = _estimate_tokens(messages)
+        output = _estimate_tokens([{"content": content}])
+        cached = 0
+        source = "estimated"
+    else:
+        total_input, output = int(total_input or 0), int(output or 0)
+        source = "provider"
+    return ({
+        "input_tokens": total_input,
+        "output_tokens": output,
+        "cached_input_tokens": cached,
+        "prompt_tokens": total_input,
+        "completion_tokens": output,
+        "provider_usage": usage,
+    }, source)
+
+
+def _message_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            str(part.get("text", "")) for part in content
+            if isinstance(part, dict) and part.get("type", "text") == "text"
+        )
+    return str(content or "")
+
+
 def _record_path(request_hash: str) -> Path:
     return RECORDINGS_DIR / f"{request_hash}.json"
 
@@ -126,9 +213,11 @@ class LLMClient:
         max_retries: int = 3,
         backoff_seconds: float = 0.5,
         transport: httpx.BaseTransport | None = None,
+        provider: str | None = None,
     ):
-        self.base_url = (base_url or os.getenv("OPENAI_BASE_URL", "")).rstrip("/")
-        self.api_key = api_key if api_key is not None else os.getenv("OPENAI_API_KEY", "")
+        self.base_url = base_url.rstrip("/") if base_url else ""
+        self.api_key = api_key
+        self.provider = provider
         self.recordings_dir = Path(recordings_dir)
         self.timeout = timeout
         self.max_retries = max(1, max_retries)
@@ -144,10 +233,17 @@ class LLMClient:
         max_tokens: int | None = None,
         **parameters: Any,
     ) -> ChatResponse:
-        model_name = _model_name(model)
+        model_name, model_config = _model_config(model)
         if not model_name:
             raise ValueError("A model name is required (set SMALL_MODEL/LARGE_MODEL or pass model=)")
+        provider = str(model_config.get("provider") or self.provider or "").casefold()
+        if not provider:
+            provider = (
+                "anthropic" if model_name.startswith("claude-") else
+                "gemini" if model_name.startswith("gemini-") else "openai"
+            )
         payload: dict[str, Any] = {
+            "provider": provider,
             "model": model_name,
             "messages": messages,
             "temperature": temperature,
@@ -155,6 +251,8 @@ class LLMClient:
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
         payload.update(parameters)
+        if model_config.get("reasoning"):
+            payload["reasoning"] = model_config["reasoning"]
         request_hash = _canonical_hash(payload)
 
         replay = os.getenv("REPLAY") == "1"
@@ -166,24 +264,9 @@ class LLMClient:
 
         if os.getenv("OFFLINE") == "1":
             raise OfflineCallError("OFFLINE=1: network LLM requests are disabled")
-        if not self.base_url:
-            raise ValueError("OPENAI_BASE_URL must be configured for live model calls")
-        if not self.api_key:
-            raise ValueError("OPENAI_API_KEY must be configured for live model calls")
-
         response_json = self._post_with_retries(payload)
-        choices = response_json.get("choices") or []
-        if not choices:
-            raise ValueError("Chat API response contained no choices")
-        content = choices[0].get("message", {}).get("content", "")
-        usage = response_json.get("usage")
-        token_source = "provider"
-        if not isinstance(usage, dict) or "prompt_tokens" not in usage or "completion_tokens" not in usage:
-            usage = {
-                "prompt_tokens": _estimate_tokens(messages),
-                "completion_tokens": _estimate_tokens([{"content": content}]),
-            }
-            token_source = "estimated"
+        content, raw_usage = self._parse_response(provider, response_json)
+        usage, token_source = _normalize_usage(provider, raw_usage, messages, content)
         record = {
             "request_hash": request_hash,
             "request": payload,
@@ -195,14 +278,124 @@ class LLMClient:
         self._save_recording(request_hash, record)
         return self._response_from_record(record, replayed=False)
 
+    def _provider_auth(self, provider: str) -> tuple[str, str, dict[str, str]]:
+        defaults = {
+            "openai": (os.getenv("OPENAI_BASE_URL", ""), os.getenv("OPENAI_API_KEY", "")),
+            "anthropic": (
+                os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com/v1"),
+                os.getenv("ANTHROPIC_API_KEY", ""),
+            ),
+            "gemini": (
+                os.getenv(
+                    "GEMINI_BASE_URL",
+                    "https://generativelanguage.googleapis.com/v1beta",
+                ),
+                os.getenv("GEMINI_API_KEY", ""),
+            ),
+        }
+        if provider not in defaults:
+            raise ValueError(f"Unsupported LLM provider {provider!r}")
+        base_url, env_key = defaults[provider]
+        base_url = self.base_url or base_url
+        api_key = self.api_key if self.api_key is not None else env_key
+        env_names = {
+            "openai": ("OPENAI_BASE_URL", "OPENAI_API_KEY"),
+            "anthropic": ("ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY"),
+            "gemini": ("GEMINI_BASE_URL", "GEMINI_API_KEY"),
+        }
+        if not base_url:
+            raise ValueError(f"{env_names[provider][0]} must be configured for live model calls")
+        if not api_key:
+            raise ValueError(f"{env_names[provider][1]} must be configured for live model calls")
+        headers = {"Content-Type": "application/json"}
+        if provider == "openai":
+            headers["Authorization"] = f"Bearer {api_key}"
+        elif provider == "anthropic":
+            headers.update({"x-api-key": api_key, "anthropic-version": "2026-10-21"})
+        return base_url.rstrip("/"), api_key, headers
+
+    @staticmethod
+    def _provider_request(payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        provider, messages = payload["provider"], payload["messages"]
+        if provider == "anthropic":
+            system = "\n\n".join(
+                str(item.get("content", "")) for item in messages
+                if item.get("role") == "system"
+            )
+            body: dict[str, Any] = {
+                "model": payload["model"],
+                "messages": [
+                    {"role": item.get("role", "user"), "content": item.get("content", "")}
+                    for item in messages if item.get("role") != "system"
+                ],
+                "max_tokens": payload.get("max_tokens", 1024),
+            }
+            if system:
+                body["system"] = system
+            if "temperature" in payload:
+                body["temperature"] = payload["temperature"]
+            reasoning = payload.get("reasoning") or {}
+            if reasoning.get("effort"):
+                body["output_config"] = {"effort": reasoning["effort"]}
+            if reasoning.get("thinking"):
+                body["thinking"] = reasoning["thinking"]
+            return "/messages", body
+        if provider == "gemini":
+            system = "\n\n".join(
+                str(item.get("content", "")) for item in messages
+                if item.get("role") == "system"
+            )
+            contents = [
+                {
+                    "role": "model" if item.get("role") == "assistant" else "user",
+                    "parts": [{"text": str(item.get("content", ""))}],
+                }
+                for item in messages if item.get("role") != "system"
+            ]
+            generation: dict[str, Any] = {"temperature": payload.get("temperature", 0.0)}
+            if payload.get("max_tokens") is not None:
+                generation["maxOutputTokens"] = payload["max_tokens"]
+            reasoning = payload.get("reasoning") or {}
+            if reasoning.get("thinkingLevel"):
+                generation["thinkingConfig"] = {"thinkingLevel": reasoning["thinkingLevel"]}
+            body = {"contents": contents, "generationConfig": generation}
+            if system:
+                body["systemInstruction"] = {"parts": [{"text": system}]}
+            return f"/models/{payload['model']}:generateContent", body
+        body = {
+            key: value for key, value in payload.items()
+            if key not in {"provider", "reasoning"}
+        }
+        if payload.get("reasoning"):
+            body["reasoning"] = payload["reasoning"]
+        return "/chat/completions", body
+
+    @staticmethod
+    def _parse_response(provider: str, response: dict[str, Any]) -> tuple[str, Any]:
+        if provider == "anthropic":
+            return _message_text(response.get("content", [])), response.get("usage")
+        if provider == "gemini":
+            candidates = response.get("candidates") or []
+            if not candidates:
+                raise ValueError("Gemini response contained no candidates")
+            content = candidates[0].get("content", {}).get("parts", [])
+            return _message_text(content), response.get("usageMetadata")
+        choices = response.get("choices") or []
+        if not choices:
+            raise ValueError("Chat API response contained no choices")
+        return _message_text(choices[0].get("message", {}).get("content", "")), response.get("usage")
+
     def _post_with_retries(self, payload: dict[str, Any]) -> dict[str, Any]:
-        url = f"{self.base_url}/chat/completions"
-        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        provider = payload["provider"]
+        base_url, api_key, headers = self._provider_auth(provider)
+        path, body = self._provider_request(payload)
+        url = f"{base_url}{path}"
+        params = {"key": api_key} if provider == "gemini" else None
         last_error: Exception | None = None
         for attempt in range(self.max_retries):
             try:
                 with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
-                    response = client.post(url, headers=headers, json=payload)
+                    response = client.post(url, headers=headers, json=body, params=params)
                 if response.status_code == 429 or response.status_code >= 500:
                     response.raise_for_status()
                 response.raise_for_status()
@@ -232,9 +425,16 @@ class LLMClient:
 
     @staticmethod
     def _response_from_record(record: dict[str, Any], *, replayed: bool) -> ChatResponse:
+        usage = dict(record.get("usage") or {})
+        # Upgrade earlier recordings to the normalized usage contract on read.
+        if "input_tokens" not in usage and "prompt_tokens" in usage:
+            usage["input_tokens"] = usage["prompt_tokens"]
+        if "output_tokens" not in usage and "completion_tokens" in usage:
+            usage["output_tokens"] = usage["completion_tokens"]
+        usage.setdefault("cached_input_tokens", 0)
         return ChatResponse(
             content=str(record["response"]["content"]),
-            usage=dict(record.get("usage") or {}),
+            usage=usage,
             model=str(record["response"].get("model", "")),
             token_source=str(record.get("token_source", "estimated")),
             replayed=replayed,
@@ -347,8 +547,13 @@ class FakeLLM:
         content = self.answers.get(prompt, next(iter(self.answers.values()), "Fake answer."))
         return ChatResponse(
             content=content,
-            usage={"prompt_tokens": _estimate_tokens(messages),
-                   "completion_tokens": _estimate_tokens([{"content": content}])},
+            usage={
+                "input_tokens": _estimate_tokens(messages),
+                "output_tokens": _estimate_tokens([{"content": content}]),
+                "cached_input_tokens": 0,
+                "prompt_tokens": _estimate_tokens(messages),
+                "completion_tokens": _estimate_tokens([{"content": content}]),
+            },
             model=str(model or "fake"),
             token_source="estimated",
         )

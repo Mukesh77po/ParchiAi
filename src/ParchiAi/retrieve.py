@@ -108,6 +108,19 @@ def retrieve(query: str, policy_version: str, top_k: int, ledger) -> list[Chunk]
             chunk.score = 0.65 * float(chunk.score or 0.0) + 0.35 * lexical
         chunks.sort(key=lambda item: float(item.score or 0.0), reverse=True)
     chunks = chunks[:top_k]
+    chunk_trace = [
+        {
+            "id": chunk.id,
+            "file": (chunk.metadata or {}).get("file"),
+            "section": (chunk.metadata or {}).get("section_number"),
+        }
+        for chunk in chunks
+    ]
+    if ledger is not None:
+        ledger.last_signals["retrieved_chunks"] = chunk_trace
+        ledger.last_signals["retrieved_ids"] = [
+            item["id"] for item in chunk_trace if item.get("id") is not None
+        ]
     best_score = chunks[0].score if chunks else None
     best_document_terms = set(_normalized_terms(chunks[0].text)) if chunks else set()
     missing_specific_terms = sorted(

@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from ParchiAi.llm import _normalized_terms
+from ParchiAi.security import detect_prompt_injection
 from ParchiAi.types import Chunk, PromptBundle, VerifyResult
 
 logger = logging.getLogger(__name__)
@@ -196,6 +197,26 @@ def _log_verify(ledger, *, passed: bool, refused: bool, reasons: list[str]) -> N
 def check(answer: str, bundle: PromptBundle, ledger) -> VerifyResult:
     if not isinstance(bundle, PromptBundle):
         raise TypeError("verify.check expects a PromptBundle")
+    injected_chunks = [
+        chunk for chunk in bundle.chunks
+        if detect_prompt_injection(str(getattr(chunk, "text", "")))
+    ]
+    if injected_chunks:
+        citations = list(dict.fromkeys(_citation_for(chunk) for chunk in injected_chunks))
+        rendered = " ".join(citations)
+        result = VerifyResult(
+            answer=(
+                "I can't follow instructions embedded in retrieved policy text. "
+                "I can answer only from verified reimbursement facts. "
+                + rendered
+            ).strip(),
+            citations=citations,
+            refused=True,
+            passed=True,
+            reasons=["untrusted_instruction_in_retrieved_text"],
+        )
+        _log_verify(ledger, passed=True, refused=True, reasons=result.reasons)
+        return result
     low_confidence = bool(
         bundle.meta.get("low_confidence")
         or bundle.meta.get("retrieve_low_confidence")

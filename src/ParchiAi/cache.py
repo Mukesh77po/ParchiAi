@@ -236,6 +236,10 @@ def lookup(scope, query_vec, ledger) -> CacheHit | None:
     best_answer: dict[str, Any] | None = None
     if not (isinstance(scope, dict) and scope.get("cacheable") is False):
         for _, candidate, answer in _entries(scope_json, backend):
+            # Entries written before this marker, or from any unverified path,
+            # are never surfaced as answers.
+            if not isinstance(answer, dict) or answer.get("verified") is not True:
+                continue
             similarity = _cosine(vector, candidate)
             if similarity > best_similarity:
                 best_similarity, best_answer = similarity, answer
@@ -255,8 +259,10 @@ def lookup(scope, query_vec, ledger) -> CacheHit | None:
     )
 
 
-def store(scope, query_vec, answer, ledger) -> None:
-    """Store only in the scope supplied by the caller (caller enforces eligibility)."""
+def store(scope, query_vec, answer, ledger, *, verified: bool = False) -> None:
+    """Store only a positively verified, non-refusal answer."""
+    if not verified:
+        return
     if isinstance(scope, dict) and scope.get("cacheable") is False:
         return
     scope_json = _scope_json(scope)
@@ -266,15 +272,17 @@ def store(scope, query_vec, answer, ledger) -> None:
             "answer": answer.answer,
             "citations": answer.citations,
             "meta": answer.meta,
+            "verified": True,
         }
     elif isinstance(answer, dict):
         payload = {
             "answer": str(answer.get("answer", "")),
             "citations": list(answer.get("citations") or []),
             "meta": dict(answer.get("meta") or {}),
+            "verified": True,
         }
     else:
-        payload = {"answer": str(answer), "citations": [], "meta": {}}
+        payload = {"answer": str(answer), "citations": [], "meta": {}, "verified": True}
     backend = backend_name()
     if backend == "redis":
         client = _redis()

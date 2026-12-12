@@ -208,6 +208,8 @@ def ingest(
     max_tokens: int = 350,
     overlap_tokens: int = 60,
     pricing_path: str | Path | None = None,
+    policy_facts_db_path: str | Path | None = None,
+    cost_output_path: str | Path | None = None,
 ) -> dict[str, Any]:
     started = time.perf_counter()
     policies_dir = Path(policies_dir)
@@ -246,6 +248,18 @@ def ingest(
             metadatas=[item.metadata for item in batch],
             embeddings=vectors,
         )
+    from ParchiAi.policy_tables import build_policy_facts
+
+    policy_facts_path = Path(
+        policy_facts_db_path
+        or os.getenv("PARCHIAI_POLICY_FACTS_DB")
+        or ROOT / "out" / "policy_facts.sqlite"
+    )
+    policy_fact_count = build_policy_facts(
+        chunks,
+        policy_version=policy_version,
+        db_path=policy_facts_path,
+    )
     wall_seconds = time.perf_counter() - started
     pricing = load_pricing(pricing_path or ROOT / "config" / "pricing.yaml", enforce=False)
     hourly = pricing.get("infra", {}).get("host_hourly_usd")
@@ -259,6 +273,8 @@ def ingest(
         "policy_version": policy_version,
         "collection": _collection_name(policy_version),
         "chunk_count": collection.count(),
+        "policy_fact_count": policy_fact_count,
+        "policy_facts_db": str(policy_facts_path),
         "embedding_tokens": embedding_tokens,
         "embedding_token_source": "estimated",
         "embedding_cost_usd": embedding_cost,
@@ -270,7 +286,8 @@ def ingest(
         if _sentence_transformers_available() and os.getenv("PARCHIAI_EMBEDDING_BACKEND") != "hash"
         else "deterministic-hash-fallback",
     }
-    output = ROOT / "out" / "ingestion_cost.json"
+    output = Path(cost_output_path) if cost_output_path else ROOT / "out" / "ingestion_cost.json"
+    result["ingestion_cost_path"] = str(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result

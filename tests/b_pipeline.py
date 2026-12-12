@@ -8,6 +8,9 @@ from types import SimpleNamespace
 import pytest
 
 from ParchiAi import cache, memory, pipeline
+from ParchiAi.ingest import split_policy_file
+from ParchiAi.policy_tables import build_policy_facts, lookup_policy_fact
+from ParchiAi.types import Chunk
 from tests.fakes import fake_stages
 
 
@@ -21,6 +24,7 @@ def runtime(tmp_path, monkeypatch):
     monkeypatch.setenv("PARCHIAI_PRICING_PATH", FIXTURE_PRICING)
     monkeypatch.setenv("PARCHIAI_SESSION_DB", str(tmp_path / "sessions.sqlite"))
     monkeypatch.setenv("PARCHIAI_LEDGER_DB", str(tmp_path / "ledger.sqlite"))
+    monkeypatch.setenv("PARCHIAI_POLICY_FACTS_DB", str(tmp_path / "policy_facts.sqlite"))
     monkeypatch.setenv("PARCHIAI_CACHE_BACKEND", "sqlite")
     monkeypatch.setenv("PROFILE", "optimized")
     cache.reset_cache()
@@ -61,6 +65,103 @@ def test_paraphrase_miss_then_hit_returns_byte_identical_answer(runtime):
     assert second.cache_hit is True
     assert second.answer.encode("utf-8") == first.answer.encode("utf-8")
     assert second.citations == first.citations
+    assert second.trace["cache_hit"] is True
+    assert second.trace["route"] == "cache"
+
+
+def test_pipeline_returns_retrieval_rerank_route_and_verify_trace(runtime):
+    _session("trace-pipeline")
+    result = _run("trace-pipeline", "What is the hotel cap for L3 in Mumbai?")
+    assert result.trace["retrieved_ids"]
+    assert result.trace["reranked_ids"]
+    assert result.trace["route"] in {"small", "large"}
+    assert result.trace["verify_outcome"]["passed"] is True
+    assert result.trace["retrieved_chunks"][0]["id"] == result.trace["retrieved_ids"][0]
+
+
+def _build_hotel_fact_index(runtime):
+    source_chunks = split_policy_file(
+        Path("data/policies/v1.0/03_accommodation.md"), policy_version="v1.0"
+    )
+    build_policy_facts(
+        source_chunks,
+        policy_version="v1.0",
+        db_path=runtime / "policy_facts.sqlite",
+    )
+    fact = lookup_policy_fact(
+        "hotel_cap_per_night",
+        {"city_tier": "tier_1", "grade": "L3"},
+        "v1.0",
+        db_path=runtime / "policy_facts.sqlite",
+    )
+    source = next(chunk for chunk in source_chunks if chunk.id == fact["chunk_id"])
+    return fact, source
+
+
+def _retriever_for_chunk(source):
+    def retrieve(query, policy_version, top_k, ledger):
+        ledger.record("embed_query", units=1, unit_name="query/1k", token_source="n/a")
+        ledger.record("retrieve", units=0, unit_name="chunks", token_source="n/a")
+        return [Chunk(
+            text=source.text,
+            metadata=source.metadata,
+            score=0.99,
+            id=source.id,
+        )][:top_k]
+    return retrieve
+
+
+def test_tier0_hotel_lookup_is_retrieved_grounded_and_zero_generation_tokens(runtime):
+    fact, source = _build_hotel_fact_index(runtime)
+    _session("tier0-hotel", grade="L3", city="Bengaluru")
+    result = pipeline.run_turn(
+        "tier0-hotel",
+        "What is the hotel cap for L3 in Bengaluru?",
+        "optimized",
+        stages=fake_stages(retrieve_fn=_retriever_for_chunk(source)),
+    )
+    generation = [row for row in result.stage_costs if row.stage == "generate"]
+    assert result.route == "tier0"
+    assert "₹7,000" in result.answer
+    assert "[03_accommodation.md §3.2]" in result.answer
+    assert result.trace["retrieved_ids"] == [fact["chunk_id"]]
+    assert len(generation) == 1
+    assert generation[0].input_tokens == generation[0].output_tokens == 0
+    assert generation[0].cost_inr == generation[0].cost_usd == 0
+    assert generation[0].meta["route"] == "tier0"
+    with sqlite3.connect(runtime / "ledger.sqlite") as connection:
+        routes = connection.execute(
+            "SELECT route FROM ledger WHERE session_id='tier0-hotel' AND stage='turn_summary'"
+        ).fetchone()
+    assert routes[0] == "tier0"
+
+
+@pytest.mark.parametrize(
+    "message,disable_tier0",
+    [
+        ("What is the hotel cap if I add an extra night in Bengaluru?", False),
+        ("I am L3 and my hotel in Hyderabad costs ₹5,000 per night. Is all of that within the cap?", False),
+        ("What is the hotel cap for L3 in Bengaluru?", True),
+    ],
+)
+def test_conditional_and_no_tier0_fall_through_to_llm_path(
+    runtime, monkeypatch, message, disable_tier0
+):
+    _, source = _build_hotel_fact_index(runtime)
+    _session(f"tier0-fallback-{disable_tier0}", grade="L3", city="Bengaluru")
+    if disable_tier0:
+        monkeypatch.setenv("PARCHIAI_DISABLE", "no_tier0")
+    result = pipeline.run_turn(
+        f"tier0-fallback-{disable_tier0}",
+        message,
+        "optimized",
+        stages=fake_stages(retrieve_fn=_retriever_for_chunk(source)),
+    )
+    generation = [row for row in result.stage_costs if row.stage == "generate"]
+    assert result.route == "llm"
+    assert len(generation) == 1
+    assert generation[0].output_tokens > 0
+    assert generation[0].meta.get("route") != "tier0"
 
 
 def test_scope_isolation_keeps_grade_specific_answers(runtime):

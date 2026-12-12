@@ -43,6 +43,8 @@ class TurnResult:
     latency_ms: float
     profile: str
     replayed: bool = False
+    trace: dict[str, Any] = field(default_factory=dict)
+    route: str = "llm"
 
 
 @dataclass

@@ -42,6 +42,33 @@ def test_provider_tokens_are_priced_and_summary_is_added(tmp_path):
     assert ledger.totals() == pytest.approx({"cost_usd": 0.005, "cost_inr": 0.4})
 
 
+def test_cached_input_uses_configured_cached_list_rate(tmp_path):
+    pricing = _known_pricing()
+    pricing["models"]["small"]["cached_input_per_1m_tokens_usd"] = 0.2
+    ledger = TurnLedger(
+        "session", "cached-turn", 1, "optimized", "v1.0",
+        db_path=tmp_path / "cached.sqlite", pricing=pricing,
+    )
+    cost = ledger.record(
+        "generate", model="small", input_tokens=1000, output_tokens=1000,
+        meta={"prefix_cache_tokens": 400},
+    )
+    expected = (600 * 2.0 + 400 * 0.2 + 1000 * 6.0) / 1_000_000
+    assert cost.cost_usd == pytest.approx(expected)
+
+
+def test_cached_input_without_a_list_rate_is_not_silently_mispriced(tmp_path):
+    ledger = TurnLedger(
+        "session", "cached-unknown", 1, "optimized", "v1.0",
+        db_path=tmp_path / "cached-unknown.sqlite", pricing=_known_pricing(),
+    )
+    with pytest.raises(PricingUnavailableError, match="Cached-input token price"):
+        ledger.record(
+            "generate", model="small", input_tokens=100, output_tokens=10,
+            meta={"prefix_cache_tokens": 25},
+        )
+
+
 def test_allocation_helpers_use_configured_formulas(tmp_path):
     ledger = TurnLedger("s", "t", 1, db_path=tmp_path / "ledger.sqlite",
                         pricing=_known_pricing())
@@ -57,6 +84,22 @@ def test_shadow_rows_are_excluded_from_turn_totals(tmp_path):
     ledger.record("generate", model="small", input_tokens=1000, token_source="provider")
     ledger.finalize()
     assert ledger.totals() == {"cost_usd": 0.0, "cost_inr": 0.0}
+
+
+def test_summary_row_persists_explicit_route(tmp_path):
+    ledger = TurnLedger(
+        "route-session", "tier0-turn", 1,
+        db_path=tmp_path / "route.sqlite", pricing=_known_pricing(),
+    )
+    summary = ledger.finalize(route="tier0")
+    assert summary.meta["route"] == "tier0"
+    import sqlite3
+
+    with sqlite3.connect(tmp_path / "route.sqlite") as connection:
+        route = connection.execute(
+            "SELECT route FROM ledger WHERE stage='turn_summary'"
+        ).fetchone()[0]
+    assert route == "tier0"
 
 
 def test_csv_export_refuses_placeholder_pricing(tmp_path, monkeypatch):
@@ -80,4 +123,5 @@ def test_csv_export_has_frozen_columns_with_known_prices(tmp_path):
         "input_tokens", "output_tokens", "units", "unit_name", "unit_price_usd",
         "cost_usd", "cost_inr", "latency_ms", "cache_hit", "escalated",
         "token_source", "shadow", "profile", "policy_version", "created_at",
+        "route",
     ]

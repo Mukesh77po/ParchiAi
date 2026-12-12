@@ -176,6 +176,10 @@ def extract_entities(message: str) -> dict[str, Any]:
             result["city"] = display
             result["city_tier"] = city_map[city]
             break
+    if result["city"] is None and result["city_tier"] is None:
+        explicit_tier = re.search(r"\btier[- ]?([123])\b", message, re.IGNORECASE)
+        if explicit_tier:
+            result["city_tier"] = f"Tier-{explicit_tier.group(1)}"
     if result["city"] is None:
         unknown_city = re.search(
             r"\b(?:in|to|from|about|city is|city of)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\b",
@@ -310,7 +314,17 @@ def required_slots(intent: str, entities: dict[str, Any] | None = None) -> list[
     key = str(intent or "").casefold().replace(" ", "_")
     required = _REQUIRED_SLOTS.get(key, ())
     entities = entities or {}
-    return [slot for slot in required if entities.get(slot) in (None, "", [])]
+    missing = []
+    for slot in required:
+        if (
+            slot == "city"
+            and key in {"accommodation", "hotel", "meal", "meals"}
+            and entities.get("city_tier") not in (None, "", [])
+        ):
+            continue
+        if entities.get(slot) in (None, "", []):
+            missing.append(slot)
+    return missing
 
 
 def clarification_question(intent: str, entities: dict[str, Any] | None = None) -> str | None:

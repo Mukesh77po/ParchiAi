@@ -84,6 +84,8 @@ def test_scale_model_uses_explicit_capacity_and_host_step_ups(tmp_path):
     assert baseline_100k["hosts_needed"] == 20
     assert baseline_100k["infrastructure_cost_usd"] == pytest.approx(20 * 730)
     assert baseline_100k["cost_per_conversation_usd"] > 0
+    cost_ci = baseline_100k["cost_per_conversation_usd_ci95"]
+    assert 0 <= cost_ci["low"] <= cost_ci["high"]
     assert result["scenarios"]["optimized"]["volumes"][0]["hosts_needed"] == 1
 
 

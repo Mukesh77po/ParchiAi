@@ -73,6 +73,8 @@ def _messages(bundle: PromptBundle) -> list[dict[str, str]]:
 
 
 def _cached_input_tokens(usage: dict[str, Any]) -> int:
+    if usage.get("cached_input_tokens") is not None:
+        return int(usage["cached_input_tokens"] or 0)
     prompt_details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details") or {}
     value = prompt_details.get("cached_tokens", prompt_details.get("cache_read_input_tokens", 0))
     return int(value or 0)
