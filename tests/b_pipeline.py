@@ -65,8 +65,27 @@ def test_paraphrase_miss_then_hit_returns_byte_identical_answer(runtime):
     assert second.cache_hit is True
     assert second.answer.encode("utf-8") == first.answer.encode("utf-8")
     assert second.citations == first.citations
+    assert "Policy version used: v1.0." in first.answer
     assert second.trace["cache_hit"] is True
     assert second.trace["route"] == "cache"
+
+
+def test_existing_normal_session_moves_to_active_policy_version(runtime, monkeypatch):
+    session_id = "policy-version-migration"
+    _session(session_id, version="v1.0")
+    settings = pipeline.load_settings()
+    settings["policy_version"] = "v1.1"
+    monkeypatch.setattr(pipeline, "load_settings", lambda: settings)
+
+    result = _run(session_id, "I am based in Mumbai")
+    session = memory.load_session(
+        session_id,
+        Path(os.environ["PARCHIAI_SESSION_DB"]),
+        touch=False,
+    )
+
+    assert "Policy version used: v1.1." in result.answer
+    assert session["policy_version"] == "v1.1"
 
 
 def test_pipeline_returns_retrieval_rerank_route_and_verify_trace(runtime):
@@ -294,7 +313,9 @@ def test_clarification_and_entity_carry_over_through_pipeline(runtime):
     _session("clarification")
     first = _run("clarification", "What is my hotel cap?")
     assert first.clarification_requested
-    assert first.answer == "Which city is the business expense for?"
+    assert first.answer == (
+        "Which city is the business expense for?\n\nPolicy version used: v1.0."
+    )
     assert first.citations == []
 
     _run("clarification", "In Bengaluru")

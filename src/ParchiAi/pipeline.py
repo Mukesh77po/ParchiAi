@@ -43,6 +43,17 @@ def _settings(profile: str) -> tuple[str, dict[str, Any], dict[str, Any]]:
     return profile_name, resolve_profile(profile_name, settings=config), config
 
 
+def _active_policy_version(session_version: str | None, configured_version: str) -> str:
+    """Honor a session's explicit version unless configuration has advanced it."""
+    if not session_version:
+        return configured_version
+    stored_parts = tuple(int(value) for value in re.findall(r"\d+", session_version))
+    active_parts = tuple(int(value) for value in re.findall(r"\d+", configured_version))
+    if stored_parts and active_parts and active_parts > stored_parts:
+        return configured_version
+    return session_version
+
+
 def _session_db_path():
     return os.getenv("PARCHIAI_SESSION_DB", str(memory.DB_PATH))
 
@@ -126,6 +137,14 @@ def _append_profile_notice(answer: str, notice: str | None) -> str:
     return f"{answer.rstrip()}\n\n{notice}"
 
 
+def _append_policy_version(answer: str, policy_version: str | None) -> str:
+    version = str(policy_version or "v1.0").strip()
+    marker = f"Policy version used: {version}."
+    if marker in answer:
+        return answer
+    return f"{answer.rstrip()}\n\n{marker}"
+
+
 def _security_refusal(message: str) -> tuple[str, list[str]] | None:
     if is_cross_user_request(message):
         return (
@@ -155,11 +174,13 @@ def _nearest_sections(intent: str | None, message: str) -> list[str]:
     return ["00_policy_index.md §0.1", "11_exceptions.md §11.1"]
 
 
-def _refusal(intent: str | None, message: str) -> tuple[str, list[str]]:
+def _refusal(
+    intent: str | None, message: str, policy_version: str = "v1.0"
+) -> tuple[str, list[str]]:
     citations = _nearest_sections(intent, message)
     rendered = "; ".join(f"[{citation}]" for citation in citations)
     return (
-        f"Not covered in the current policy (v1.0). Nearest sections: {rendered}.",
+        f"Not covered in the current policy ({policy_version}). Nearest sections: {rendered}.",
         citations,
     )
 
@@ -183,7 +204,9 @@ def _result(
 ) -> TurnResult:
     costs = list(ledger.costs)
     return TurnResult(
-        answer=answer,
+        answer=_append_policy_version(
+            answer, getattr(ledger, "policy_version", "v1.0")
+        ),
         citations=citations,
         entities={key: value for key, value in entities.items() if not key.startswith("_")},
         stage_costs=costs,
@@ -275,6 +298,9 @@ def _finish_turn(
     route: str = "llm",
 ) -> tuple[float, float]:
     """Persist, summarize, then finalize so the summary row covers every stage."""
+    answer = _append_policy_version(
+        answer, getattr(ledger, "policy_version", "v1.0")
+    )
     if not shadow:
         _persist_turn(
             session_id, turn_index, message, answer, entities, citations,
@@ -354,6 +380,7 @@ def _low_confidence_refusal(
     message: str,
     ledger,
     db_path,
+    policy_version: str,
 ):
     """Give verification the retrieval confidence and nearest-section evidence."""
     nearest = ledger.last_signals.get("nearest_sections") or _nearest_sections(intent, message)
@@ -403,7 +430,7 @@ def _low_confidence_refusal(
         ]
         if citations:
             return str(verified.answer), citations
-    return _refusal(intent, message)
+    return _refusal(intent, message, policy_version)
 
 
 def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnResult:
@@ -426,7 +453,13 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             policy_version=config.get("policy_version", "v1.0"),
             db_path=db_path,
         )
-    policy_version = session.get("policy_version") or config.get("policy_version", "v1.0")
+    configured_version = str(config.get("policy_version") or "v1.0")
+    policy_version = _active_policy_version(
+        session.get("policy_version"), configured_version
+    )
+    if not shadow and session.get("policy_version") != policy_version:
+        memory.set_policy_version(session_id, policy_version, db_path=db_path)
+        session["policy_version"] = policy_version
     turn_index = int(session.get("turn_count", 0)) + 1
     turn_id = str(uuid.uuid4())
     ledger = _ledger(
@@ -515,7 +548,7 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         ledger.last_signals["retrieve_low_confidence"] = True
         answer, citations = _low_confidence_refusal(
             stage_set, profile_settings, session, entities, intent,
-            str(message), ledger, db_path,
+            str(message), ledger, db_path, policy_version,
         )
         answer = _append_profile_notice(answer, profile_notice)
         _record_bypass(ledger, "known_policy_gap")
@@ -754,7 +787,7 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
     if not chunks:
         answer, citations = _low_confidence_refusal(
             stage_set, profile_settings, session, entities, intent,
-            raw_query, ledger, db_path,
+            raw_query, ledger, db_path, policy_version,
         )
         latency, _ = _finish_turn(
             session_id, turn_index, raw_query, answer, entities, citations,
@@ -795,7 +828,7 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         bundle.meta.setdefault("query", query)
         bundle.meta.setdefault("citations", _citations_from_chunks(chunks))
     except Exception:
-        answer, citations = _refusal(intent, raw_query)
+        answer, citations = _refusal(intent, raw_query, policy_version)
         latency, _ = _finish_turn(
             session_id, turn_index, raw_query, answer, entities, citations,
             ledger, started, db_path, shadow=no_persist,
@@ -828,7 +861,7 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
 
     checked = None
     if generated is None:
-        answer, citations = _refusal(intent, raw_query)
+        answer, citations = _refusal(intent, raw_query, policy_version)
         refused = True
         replayed = False
         trace["verify_outcome"] = {"status": "generation_error"}
@@ -850,7 +883,7 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         answer = str(getattr(checked, "answer", generated.answer)) if checked else ""
         # Never return an unverified factual answer or a citation-free answer.
         if not valid or not citations or not re.search(r"\[[^\]]+§[^\]]+\]", answer):
-            answer, citations = _refusal(intent, raw_query)
+            answer, citations = _refusal(intent, raw_query, policy_version)
             refused = True
         else:
             refused = bool(getattr(checked, "refused", False))
@@ -870,6 +903,9 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
                 {"answer": answer, "citations": citations, "verified": True},
                 ledger,
                 verified=True,
+                source_chunk_ids=[
+                    str(chunk.id) for chunk in chunks if getattr(chunk, "id", None)
+                ],
             )
         except Exception:
             pass

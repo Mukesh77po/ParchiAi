@@ -240,6 +240,10 @@ def lookup(scope, query_vec, ledger) -> CacheHit | None:
             # are never surfaced as answers.
             if not isinstance(answer, dict) or answer.get("verified") is not True:
                 continue
+            # Pre-dependency cache rows cannot be invalidated safely. Keep them
+            # on disk for auditability, but never use them as answers.
+            if not answer.get("source_chunk_ids"):
+                continue
             similarity = _cosine(vector, candidate)
             if similarity > best_similarity:
                 best_similarity, best_answer = similarity, answer
@@ -259,30 +263,49 @@ def lookup(scope, query_vec, ledger) -> CacheHit | None:
     )
 
 
-def store(scope, query_vec, answer, ledger, *, verified: bool = False) -> None:
+def store(
+    scope,
+    query_vec,
+    answer,
+    ledger,
+    *,
+    verified: bool = False,
+    source_chunk_ids: list[str] | tuple[str, ...] | None = None,
+) -> None:
     """Store only a positively verified, non-refusal answer."""
     if not verified:
         return
     if isinstance(scope, dict) and scope.get("cacheable") is False:
         return
-    scope_json = _scope_json(scope)
-    vector = _vector_json(query_vec)
     if isinstance(answer, CacheHit):
-        payload = {
+        answer_value = {
             "answer": answer.answer,
             "citations": answer.citations,
             "meta": answer.meta,
-            "verified": True,
         }
     elif isinstance(answer, dict):
-        payload = {
-            "answer": str(answer.get("answer", "")),
-            "citations": list(answer.get("citations") or []),
-            "meta": dict(answer.get("meta") or {}),
-            "verified": True,
-        }
+        answer_value = answer
     else:
-        payload = {"answer": str(answer), "citations": [], "meta": {}, "verified": True}
+        answer_value = {"answer": str(answer), "citations": [], "meta": {}}
+    dependencies = source_chunk_ids
+    if dependencies is None:
+        dependencies = answer_value.get("source_chunk_ids")
+    dependencies = sorted({
+        str(chunk_id) for chunk_id in (dependencies or ()) if chunk_id
+    })
+    # An answer without provenance cannot be selectively invalidated. Do not
+    # persist it, even if its caller marks it verified.
+    if not dependencies:
+        return
+    scope_json = _scope_json(scope)
+    vector = _vector_json(query_vec)
+    payload = {
+        "answer": str(answer_value.get("answer", "")),
+        "citations": list(answer_value.get("citations") or []),
+        "meta": dict(answer_value.get("meta") or {}),
+        "source_chunk_ids": dependencies,
+        "verified": True,
+    }
     backend = backend_name()
     if backend == "redis":
         client = _redis()
@@ -310,6 +333,76 @@ def store(scope, query_vec, answer, ledger, *, verified: bool = False) -> None:
                 json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
             ),
         )
+
+
+def invalidate_chunks(chunk_ids: list[str] | tuple[str, ...] | set[str]) -> int:
+    """Delete only cache entries whose stored provenance intersects chunk_ids."""
+    changed = {str(chunk_id) for chunk_id in chunk_ids if chunk_id}
+    if not changed:
+        return 0
+
+    removed = 0
+    client = _redis()
+    configured_backend = _backend_override or os.getenv(
+        "PARCHIAI_CACHE_BACKEND", "auto"
+    ).lower()
+    redis_expected = (
+        configured_backend == "redis"
+        or (
+            configured_backend == "auto"
+            and bool(os.getenv("REDIS_URL", "").strip())
+        )
+    )
+    if redis_expected and client is None:
+        raise RuntimeError(
+            "Cannot safely invalidate Redis cache entries while Redis is unavailable"
+        )
+    if client is not None:
+        try:
+            for key in list(client.scan_iter(match=REDIS_PREFIX + "*")):
+                raw = client.get(key)
+                if raw is None:
+                    continue
+                try:
+                    entry = json.loads(raw)
+                except (json.JSONDecodeError, TypeError):
+                    continue
+                dependencies = {
+                    str(value) for value in (entry.get("answer") or {}).get(
+                        "source_chunk_ids", []
+                    )
+                }
+                if changed.intersection(dependencies):
+                    client.delete(key)
+                    removed += 1
+        except Exception as exc:
+            raise RuntimeError(
+                "Cannot safely invalidate Redis cache entries"
+            ) from exc
+
+    _ensure_sqlite()
+    with _sqlite_db() as connection:
+        rows = connection.execute(
+            "SELECT cache_id, answer_json FROM semantic_cache"
+        ).fetchall()
+        delete_ids = []
+        for cache_id, answer_json in rows:
+            try:
+                entry = json.loads(answer_json)
+            except (json.JSONDecodeError, TypeError):
+                continue
+            dependencies = {
+                str(value) for value in entry.get("source_chunk_ids", [])
+            }
+            if changed.intersection(dependencies):
+                delete_ids.append(cache_id)
+        if delete_ids:
+            connection.executemany(
+                "DELETE FROM semantic_cache WHERE cache_id=?",
+                [(cache_id,) for cache_id in delete_ids],
+            )
+            removed += len(delete_ids)
+    return removed
 
 
 def is_cacheable_query(

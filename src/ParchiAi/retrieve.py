@@ -14,6 +14,7 @@ from ParchiAi.ingest import _collection_name
 
 _persist_dir: Path = Path(os.getenv("PARCHIAI_CHROMA_PATH", ROOT / "out" / "chroma"))
 _collections: dict[str, Any] = {}
+_client: Any | None = None
 LOW_CONFIDENCE_THRESHOLD = 0.35
 _QUERY_GENERIC = {
     "a", "an", "and", "are", "as", "at", "be", "been", "business", "busines",
@@ -36,18 +37,31 @@ def _specific_query_terms(query: str) -> set[str]:
 
 def configure_retriever(persist_dir: str | Path | None = None) -> None:
     """Configure the local index location; primarily useful for fixture checks."""
-    global _persist_dir, _collections
+    global _persist_dir
     if persist_dir is not None:
-        _persist_dir = Path(persist_dir)
-        _collections = {}
+        requested = Path(persist_dir)
+        if requested != _persist_dir:
+            close_retriever()
+            _persist_dir = requested
+
+
+def close_retriever() -> None:
+    """Close the persistent Chroma client; useful for isolated temporary indexes."""
+    global _client, _collections
+    _collections = {}
+    if _client is not None:
+        _client.close()
+        _client = None
 
 
 def _get_collection(policy_version: str):
+    global _client
     name = _collection_name(policy_version)
     if name not in _collections:
-        client = chromadb.PersistentClient(path=str(_persist_dir))
+        if _client is None:
+            _client = chromadb.PersistentClient(path=str(_persist_dir))
         try:
-            _collections[name] = client.get_collection(name)
+            _collections[name] = _client.get_collection(name)
         except Exception as error:
             raise FileNotFoundError(
                 f"Policy index {name!r} not found at {_persist_dir}; build it first"

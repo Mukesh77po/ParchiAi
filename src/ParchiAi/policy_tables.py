@@ -409,6 +409,43 @@ def _database_path(path: str | Path | None = None) -> Path:
     return Path(path or os.getenv("PARCHIAI_POLICY_FACTS_DB", DEFAULT_DB_PATH))
 
 
+def _ensure_policy_facts_schema(connection: sqlite3.Connection) -> None:
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS policy_facts (
+            file TEXT NOT NULL,
+            section TEXT NOT NULL,
+            topic TEXT NOT NULL,
+            keys_json TEXT NOT NULL,
+            value TEXT NOT NULL,
+            unit TEXT NOT NULL,
+            chunk_id TEXT NOT NULL,
+            policy_version TEXT NOT NULL,
+            UNIQUE(policy_version, file, section, topic, keys_json)
+        )
+    """)
+
+
+def policy_facts_version_exists(
+    db_path: str | Path | None, policy_version: str
+) -> bool:
+    path = _database_path(db_path)
+    if not path.exists():
+        return False
+    try:
+        with sqlite3.connect(path) as connection:
+            table = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='policy_facts'"
+            ).fetchone()
+            if table is None:
+                return False
+            return connection.execute(
+                "SELECT 1 FROM policy_facts WHERE policy_version=? LIMIT 1",
+                (policy_version,),
+            ).fetchone() is not None
+    except sqlite3.Error:
+        return False
+
+
 def build_policy_facts(
     chunks: Iterable[Any],
     *,
@@ -423,19 +460,7 @@ def build_policy_facts(
     path = _database_path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(path) as connection:
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS policy_facts (
-                file TEXT NOT NULL,
-                section TEXT NOT NULL,
-                topic TEXT NOT NULL,
-                keys_json TEXT NOT NULL,
-                value TEXT NOT NULL,
-                unit TEXT NOT NULL,
-                chunk_id TEXT NOT NULL,
-                policy_version TEXT NOT NULL,
-                UNIQUE(policy_version, file, section, topic, keys_json)
-            )
-        """)
+        _ensure_policy_facts_schema(connection)
         connection.execute("DELETE FROM policy_facts WHERE policy_version=?", (version,))
         connection.executemany(
             """INSERT OR REPLACE INTO policy_facts
@@ -445,6 +470,54 @@ def build_policy_facts(
         )
         count = connection.execute(
             "SELECT COUNT(*) FROM policy_facts WHERE policy_version=?", (version,)
+        ).fetchone()[0]
+    return int(count)
+
+
+def refresh_policy_facts(
+    changed_chunks: Iterable[Any],
+    *,
+    affected_chunk_ids: Iterable[str],
+    affected_sections: Iterable[tuple[str, str]] = (),
+    policy_version: str,
+    db_path: str | Path | None = None,
+) -> int:
+    """Replace facts only for sections containing changed/removed chunks."""
+    facts = [
+        fact for fact in parse_policy_chunks(changed_chunks)
+        if fact["policy_version"] == policy_version
+    ]
+    affected_ids = sorted({str(value) for value in affected_chunk_ids if value})
+    path = _database_path(db_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as connection:
+        _ensure_policy_facts_schema(connection)
+        if affected_ids:
+            placeholders = ",".join("?" for _ in affected_ids)
+            connection.execute(
+                f"DELETE FROM policy_facts WHERE policy_version=? "
+                f"AND chunk_id IN ({placeholders})",
+                [policy_version, *affected_ids],
+            )
+        sections = sorted({
+            (str(file_name), str(section))
+            for file_name, section in affected_sections
+        })
+        for file_name, section in sections:
+            connection.execute(
+                "DELETE FROM policy_facts WHERE policy_version=? AND file=? AND section=?",
+                (policy_version, file_name, section),
+            )
+        if facts:
+            connection.executemany(
+                """INSERT OR REPLACE INTO policy_facts
+                   (file, section, topic, keys_json, value, unit, chunk_id, policy_version)
+                   VALUES (:file, :section, :topic, :keys_json, :value, :unit, :chunk_id, :policy_version)""",
+                facts,
+            )
+        count = connection.execute(
+            "SELECT COUNT(*) FROM policy_facts WHERE policy_version=?",
+            (policy_version,),
         ).fetchone()[0]
     return int(count)
 
