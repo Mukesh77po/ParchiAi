@@ -150,6 +150,32 @@ def test_chat_masks_pii_before_session_persistence_and_rejects_oversize(api_env)
         assert oversized.status_code == 422
 
 
+def test_chat_includes_trust_evidence_and_model_selection_explanation(api_env):
+    with TestClient(create_app()) as client:
+        response = client.post(
+            "/chat",
+            json={
+                "session_id": "trust-mode-session",
+                "message": "What is the hotel cap for L3 in Mumbai?",
+                "grade": "L3",
+                "home_city": "Bengaluru",
+                "profile": "baseline",
+            },
+        )
+        assert response.status_code == 200
+        payload = response.json()
+        trust = payload["trace"]["trust_evidence"]
+        assert trust["verification_status"] == "passed"
+        assert trust["evidence"]
+        proof = trust["evidence"][0]
+        assert proof["document"] == "03_accommodation.md"
+        assert proof["section"] == "3.2"
+        assert "₹7,000" in proof["supporting_sentence"]
+        selected = payload["trace"]["model_selection"]
+        assert selected["model"]
+        assert selected["reason"]
+
+
 def test_real_stage_api_startup_warms_local_models(api_env, monkeypatch):
     from ParchiAi import llm, rerank
 

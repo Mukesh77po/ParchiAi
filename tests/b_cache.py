@@ -211,6 +211,42 @@ def test_legacy_cache_entries_without_chunk_provenance_are_never_served(tmp_path
     cache.reset_cache()
 
 
+def test_trust_mode_lookup_ignores_verified_legacy_entries_without_proof(tmp_path):
+    cache.reset_cache()
+    cache.configure_cache("sqlite", db_path=tmp_path / "cache.sqlite")
+    ledger = CaptureLedger()
+    vector = [1.0, 0.0]
+    scope = _scope(trust_evidence_required=True)
+    cache.store(
+        _scope(),
+        vector,
+        {"answer": "A verified legacy answer", "citations": ["03_accommodation.md §3.2"]},
+        ledger,
+        verified=True,
+        source_chunk_ids=["hotel-chunk"],
+    )
+    assert cache.lookup(scope, vector, ledger) is None
+    cache.store(
+        _scope(),
+        vector,
+        {
+            "answer": "A proof-bearing answer",
+            "citations": ["03_accommodation.md §3.2"],
+            "meta": {
+                "trust_evidence": {
+                    "verification_status": "passed",
+                    "evidence": [{"supporting_sentence": "Exact source sentence."}],
+                }
+            },
+        },
+        ledger,
+        verified=True,
+        source_chunk_ids=["hotel-chunk"],
+    )
+    assert cache.lookup(scope, vector, ledger).answer == "A proof-bearing answer"
+    cache.reset_cache()
+
+
 def test_index_update_fails_closed_if_configured_redis_cannot_be_invalidated(tmp_path):
     class DownRedis(FakeRedis):
         def ping(self):

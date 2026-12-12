@@ -143,6 +143,16 @@ def test_incremental_update_reembeds_only_changed_chunks_and_is_idempotent(
     assert first_update["chunks_changed"] == 1
     assert first_update["chunks_unchanged"] > 1
     assert first_update["chunk_count"] == first_update["chunks_total"]
+    hotel_change = next(
+        change for change in first_update["rule_changes"]
+        if change["document"] == "03_accommodation.md"
+        and change["section"] == "3.2"
+    )
+    assert hotel_change["change_type"] == "modified"
+    assert "₹7,000 for L3" in hotel_change["previous_text"]
+    assert "₹7,100 for L3" in hotel_change["updated_text"]
+    assert any(line.startswith("-") and "₹7,000" in line for line in hotel_change["diff"])
+    assert any(line.startswith("+") and "₹7,100" in line for line in hotel_change["diff"])
     after = collection.get(include=["metadatas", "embeddings"])
     after_position = after["ids"].index(unrelated_id)
     assert list(after["embeddings"][after_position]) == unrelated_vector

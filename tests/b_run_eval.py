@@ -103,7 +103,11 @@ def test_eval_summary_exposes_reconciliation_and_scale_metrics(tmp_path):
         "eval_frozen": True,
         "llm_mode": "replay",
         "pricing_reportable": True,
-        "aggregate": {"accuracy": 0.9},
+        "aggregate": {
+            "accuracy": 0.9,
+            "mean_latency_ms_per_conversation": 1234.0,
+            "mean_latency_ms_ci95": {"low": 1000.0, "high": 1500.0},
+        },
         "items": [
             {
                 "type": "paraphrase",
@@ -126,6 +130,10 @@ def test_eval_summary_exposes_reconciliation_and_scale_metrics(tmp_path):
     assert optimized["optimized_cost_usd_per_conversation"] == 0.0125
     assert optimized["cache_hit_rate_paraphrase_percent"] == 100
     assert optimized["small_model_handle_rate_percent"] == 100
+    assert optimized["mean_latency_ms_per_conversation"] == 1234.0
+    assert optimized["mean_latency_ms_ci95"] == {
+        "low": 1000.0, "high": 1500.0,
+    }
 
 
 def test_limited_fakellm_run_writes_only_nonreportable_evidence(

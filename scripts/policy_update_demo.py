@@ -214,6 +214,14 @@ def run_demo() -> list[str]:
                 "Stale cache hit: no; the old dependent answer misses and the new answer is Tier-0 grounded.",
                 "Real corpus untouched: yes.",
             ])
+            for change in update.get("rule_changes") or []:
+                output.append(
+                    f"Detected rule change: {change.get('document')} "
+                    f"§{change.get('section')} ({change.get('change_type')})."
+                )
+                output.extend(
+                    f"  {line}" for line in change.get("diff", [])
+                )
         finally:
             if retrieve_module is not None:
                 try:
