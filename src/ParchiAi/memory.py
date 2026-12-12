@@ -134,6 +134,19 @@ def load_session(
     return result
 
 
+def set_policy_version(
+    session_id: str,
+    policy_version: str,
+    db_path: str | Path = DB_PATH,
+) -> None:
+    """Move a normal conversation onto the active policy version."""
+    with _database(db_path) as connection:
+        connection.execute(
+            "UPDATE sessions SET policy_version=? WHERE session_id=?",
+            (str(policy_version), session_id),
+        )
+
+
 def _city_map() -> dict[str, str]:
     try:
         data = yaml.safe_load(CITY_TIERS_PATH.read_text(encoding="utf-8")) or {}

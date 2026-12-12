@@ -31,6 +31,9 @@ class FakeRedis:
     def get(self, key):
         return self.values.get(key)
 
+    def delete(self, key):
+        self.values.pop(key, None)
+
     def scan_iter(self, match):
         return (key for key in self.values if fnmatch.fnmatch(key, match))
 
@@ -68,9 +71,10 @@ def test_sqlite_and_redis_share_miss_store_hit_contract(tmp_path, backend):
         _scope(),
         vector,
         {"answer": "₹7,000 [03_accommodation.md §3.2]",
-         "citations": ["03_accommodation.md §3.2"]},
+          "citations": ["03_accommodation.md §3.2"]},
         ledger,
         verified=True,
+        source_chunk_ids=["hotel-chunk"],
     )
     hit = cache.lookup(_scope(), vector, ledger)
 
@@ -90,7 +94,10 @@ def test_scope_and_policy_version_isolation(tmp_path):
     cache.configure_cache("sqlite", db_path=tmp_path / "cache.sqlite")
     ledger = CaptureLedger()
     vector = [0.0, 1.0]
-    cache.store(_scope(), vector, "L3 answer", ledger, verified=True)
+    cache.store(
+        _scope(), vector, "L3 answer", ledger, verified=True,
+        source_chunk_ids=["hotel-chunk"],
+    )
 
     assert cache.lookup(_scope(grade="L1"), vector, ledger) is None
     assert cache.lookup(_scope(grade="L4"), vector, ledger) is None
@@ -103,7 +110,10 @@ def test_threshold_can_be_overridden_per_lookup(tmp_path):
     cache.reset_cache()
     cache.configure_cache("sqlite", db_path=tmp_path / "cache.sqlite")
     ledger = CaptureLedger()
-    cache.store(_scope(), [1.0, 0.0], "answer", ledger, verified=True)
+    cache.store(
+        _scope(), [1.0, 0.0], "answer", ledger, verified=True,
+        source_chunk_ids=["hotel-chunk"],
+    )
 
     assert cache.lookup(_scope(cache_similarity=0.99), [0.95, 0.31], ledger) is None
     hit = cache.lookup(_scope(cache_similarity=0.90), [0.95, 0.31], ledger)
@@ -118,7 +128,10 @@ def test_lookup_logs_disabled_cache_as_miss_without_storing(tmp_path):
     ledger = CaptureLedger()
     scope = _scope(cacheable=False)
     assert cache.lookup(scope, [1.0, 0.0], ledger) is None
-    cache.store(scope, [1.0, 0.0], "should not store", ledger)
+    cache.store(
+        scope, [1.0, 0.0], "should not store", ledger, verified=True,
+        source_chunk_ids=["hotel-chunk"],
+    )
     assert cache.lookup(_scope(), [1.0, 0.0], ledger) is None
     cache.reset_cache()
 
@@ -133,7 +146,10 @@ def test_unreachable_redis_falls_back_silently_to_sqlite(tmp_path):
         "redis", db_path=tmp_path / "cache.sqlite", redis_client=DownRedis()
     )
     assert cache.backend_name() == "sqlite"
-    cache.store(_scope(), [1.0], "local", None, verified=True)
+    cache.store(
+        _scope(), [1.0], "local", None, verified=True,
+        source_chunk_ids=["hotel-chunk"],
+    )
     assert cache.lookup(_scope(), [1.0], None).answer == "local"
     cache.reset_cache()
 
@@ -144,8 +160,70 @@ def test_unverified_answers_are_never_cached_or_served(tmp_path):
     ledger = CaptureLedger()
     cache.store(_scope(), [1.0, 0.0], "unverified answer", ledger)
     assert cache.lookup(_scope(), [1.0, 0.0], ledger) is None
-    cache.store(_scope(), [1.0, 0.0], "verified answer", ledger, verified=True)
+    cache.store(
+        _scope(), [1.0, 0.0], "verified answer", ledger, verified=True,
+        source_chunk_ids=["hotel-chunk"],
+    )
     assert cache.lookup(_scope(), [1.0, 0.0], ledger).answer == "verified answer"
+    cache.reset_cache()
+
+
+@pytest.mark.parametrize("backend", ["sqlite", "redis"])
+def test_chunk_invalidation_removes_only_dependent_entries(tmp_path, backend):
+    cache.reset_cache()
+    cache.configure_cache(
+        backend,
+        db_path=tmp_path / "cache.sqlite",
+        redis_client=FakeRedis() if backend == "redis" else None,
+    )
+    ledger = CaptureLedger()
+    vector = [1.0, 0.0]
+    dependent_scope = _scope()
+    unrelated_scope = _scope(intent_bucket="meal")
+
+    cache.store(
+        dependent_scope, vector, "old hotel rule", ledger, verified=True,
+        source_chunk_ids=["changed-hotel-chunk"],
+    )
+    cache.store(
+        unrelated_scope, vector, "unrelated meal rule", ledger, verified=True,
+        source_chunk_ids=["unchanged-meal-chunk"],
+    )
+
+    assert cache.invalidate_chunks({"changed-hotel-chunk"}) == 1
+    assert cache.lookup(dependent_scope, vector, ledger) is None
+    unrelated = cache.lookup(unrelated_scope, vector, ledger)
+    assert unrelated is not None
+    assert unrelated.answer == "unrelated meal rule"
+    cache.reset_cache()
+
+
+def test_legacy_cache_entries_without_chunk_provenance_are_never_served(tmp_path):
+    cache.reset_cache()
+    cache.configure_cache("sqlite", db_path=tmp_path / "cache.sqlite")
+    ledger = CaptureLedger()
+    scope = _scope()
+    vector = [1.0, 0.0]
+
+    cache.store(scope, vector, "untracked answer", ledger, verified=True)
+
+    assert cache.lookup(scope, vector, ledger) is None
+    cache.reset_cache()
+
+
+def test_index_update_fails_closed_if_configured_redis_cannot_be_invalidated(tmp_path):
+    class DownRedis(FakeRedis):
+        def ping(self):
+            raise ConnectionError("down")
+
+    cache.reset_cache()
+    cache.configure_cache(
+        "redis",
+        db_path=tmp_path / "cache.sqlite",
+        redis_client=DownRedis(),
+    )
+    with pytest.raises(RuntimeError, match="safely invalidate Redis"):
+        cache.invalidate_chunks({"changed-chunk"})
     cache.reset_cache()
 
 
