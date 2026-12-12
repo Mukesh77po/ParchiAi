@@ -1,0 +1,51 @@
+{
+  "profiles": {
+    "baseline_mid": {
+      "profile": "baseline_mid",
+      "available": true,
+      "eval_frozen": true,
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "llm_mode": "fake",
+      "questions_evaluated": 40,
+      "mean_cost_inr_per_conversation": null,
+      "mean_cost_usd_per_conversation": null,
+      "mean_cost_inr_ci95": null,
+      "mean_cost_usd_ci95": null,
+      "accuracy": null,
+      "accuracy_ci95": null,
+      "accuracy_by_route": {},
+      "optimized_accuracy_percent": null,
+      "cache_hit_rate_paraphrase_percent": null,
+      "cache_hit_rate_paraphrase_ci95": null,
+      "small_model_handle_rate_percent": null,
+      "small_model_handle_rate_ci95": null,
+      "baseline_mid_cost_inr_per_conversation": null,
+      "baseline_mid_cost_usd_per_conversation": null,
+      "baseline_cost_inr_per_conversation": null,
+      "baseline_cost_usd_per_conversation": null
+    },
+    "baseline_frontier": {
+      "profile": "baseline_frontier",
+      "available": false
+    },
+    "optimized": {
+      "profile": "optimized",
+      "available": false
+    }
+  },
+  "savings_percent": null,
+  "paired_accuracy_optimized_minus_baseline_mid": null,
+  "paired_accuracy_optimized_minus_baseline_frontier": null,
+  "paired_cost_saving_baseline_mid_minus_optimized_inr": null,
+  "paired_cost_saving_baseline_mid_minus_optimized_usd": null,
+  "paired_cost_saving_baseline_frontier_minus_optimized_inr": null,
+  "paired_cost_saving_baseline_frontier_minus_optimized_usd": null,
+  "paired_comparison_issue": null,
+  "eval_file": "data\\eval\\questions.jsonl",
+  "split": "dev",
+  "eval_frozen_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+  "eval_frozen": false,
+  "quality_reportable": false,
+  "pricing_reportable": false,
+  "test_split_run_count": 0
+}

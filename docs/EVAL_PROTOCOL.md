@@ -1,5 +1,42 @@
 # Evaluation Protocol — v1 development and v2 held-out test
 
+## Fixed product cost budget
+
+- Team-declared budget: **₹1.00 ($0.011) per five-turn product conversation**,
+  equivalent to **₹0.20 ($0.0021) per turn**. This target is fixed and must not
+  be changed in response to measured results.
+- The target is read from `cost_budget_inr` in `config/pricing.yaml`. It is an
+  all-in product cost target; judge and evaluation costs are excluded.
+- The repository's five-turn cost definition is retained: use ledger
+  conversations with exactly five user turns, then compute the mean and its
+  bootstrap interval across eligible conversations. The scripted five-turn
+  demo story is also reported separately as a reproducible example; it does
+  not replace the across-conversation estimate.
+
+## Prompt 6 dev selection rule (declared before dev runs)
+
+- Use the fixed seed `2026` and generation temperature `0.0` for every dev
+  operating point. Only complete `live` or `replay` dev results may select a
+  configuration; `fake` output is diagnostic and cannot be a finalist.
+- Select the configuration with the lowest mean product cost per dev
+  evaluation conversation among those whose accuracy is both at least 90%
+  absolute and at least **baseline_mid dev accuracy − 2 percentage points**.
+- Resolve an exact mean-cost tie by choosing the configuration with the higher
+  lower endpoint of its 95% Wilson accuracy interval. If no configuration
+  satisfies both accuracy thresholds, record that no configuration qualifies;
+  do not relax the rule.
+- The selection uses the reported dev conversation mean cost; the separate
+  five-turn KPI continues to use the repository's eligible exactly-five-turn
+  ledger sessions defined above.
+
+### Planned operating points
+
+The grid is fixed in `config/settings.yaml`: `baseline_frontier`,
+`baseline_mid`, `mid_rerank`, `mid_cache`, `router_only`, `router_rerank`,
+`router_rerank_compression`, `small_only`, `optimized`,
+`optimized_no_cache`, `optimized_no_tier0`, `optimized_topk3`, and
+`optimized_topk5`. `small_only` has no escalation and is a lower-bound point.
+
 ## Current state and provenance
 
 - The original `data/eval/questions.jsonl` (v1, 40 questions) existed and was

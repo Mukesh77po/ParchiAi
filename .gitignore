@@ -13,5 +13,11 @@ out/definition_of_done.json
 out/chroma/
 out/p6/
 out/model_cache/
+out/p6/chroma/
+out/p6/ingestion_cost.json
+out/p6/**/*.sqlite*
+out/p6/**/eval_answers.jsonl
+out/p6/**/judge_cost.json
+out/p6/**/quality_report.json
 .venv/
 venv/

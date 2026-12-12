@@ -1,0 +1,79 @@
+{
+  "session_id": "p6-offline-fake-demo",
+  "profile": "optimized",
+  "created_at": "2026-12-12T13:57:48.261064+00:00",
+  "turns": [
+    {
+      "message": "I’m L3, travelling to Mumbai for 3 nights",
+      "answer": "Got it — I’ll use grade L3 and Mumbai for this conversation.\n\nPolicy version used: v1.0.",
+      "citations": [],
+      "refused": false,
+      "total_cost_inr": 0.8000320000000001,
+      "total_cost_usd": 0.0100004,
+      "placeholder_pricing": true
+    },
+    {
+      "message": "What is the hotel cap for an L3 in Mumbai?",
+      "answer": "The hotel cap for Tier-1 and L3 is ₹7,000 per eligible night. [03_accommodation.md §3.2]\n\nPolicy version used: v1.0.",
+      "citations": [
+        "03_accommodation.md §3.2"
+      ],
+      "refused": false,
+      "total_cost_inr": 0.8080320000000001,
+      "total_cost_usd": 0.0101004,
+      "placeholder_pricing": true
+    },
+    {
+      "message": "And meals?",
+      "answer": "For Tier-1 and L3, the meal per diem is ₹1,600 per full travel day. [04_meals.md §4.1]\n\nPolicy version used: v1.0.",
+      "citations": [
+        "04_meals.md §4.1"
+      ],
+      "refused": false,
+      "total_cost_inr": 0.8077120000000001,
+      "total_cost_usd": 0.0100964,
+      "placeholder_pricing": true
+    },
+    {
+      "message": "Can I stay an extra night for the weekend?",
+      "answer": "A weekend night is allowed only if adding it lowers the total airfare compared with returning before the weekend, and you have manager approval before booking. [03_accommodation.md §3.2]\n\nPolicy version used: v1.0.",
+      "citations": [
+        "03_accommodation.md §3.2"
+      ],
+      "refused": false,
+      "total_cost_inr": 0.8077120000000001,
+      "total_cost_usd": 0.0100964,
+      "placeholder_pricing": true
+    },
+    {
+      "message": "What about pet travel?",
+      "answer": "Not covered in the current policy (v1.0). Nearest sections: [02_travel.md §2.1]; [11_exceptions.md §11.1].\n\nPolicy version used: v1.0.",
+      "citations": [
+        "02_travel.md §2.1",
+        "11_exceptions.md §11.1"
+      ],
+      "refused": true,
+      "total_cost_inr": 0.8000320000000001,
+      "total_cost_usd": 0.0100004,
+      "placeholder_pricing": true
+    }
+  ],
+  "scripted_five_turn_cost": {
+    "turns": 5,
+    "cost_inr": 4.02352,
+    "reportable": false,
+    "definition": "sum of product-ledger costs for the five scripted chat turns"
+  },
+  "execution": {
+    "offline": true,
+    "replay_environment": true,
+    "stages": "fake",
+    "replay_verified": false,
+    "reportable": false,
+    "note": "Offline Fake-stage walkthrough only. It does not verify provider recording replay; no replay recordings are present.",
+    "security_checks": {
+      "injection_refused": true,
+      "cross_session_claim_refused": true
+    }
+  }
+}

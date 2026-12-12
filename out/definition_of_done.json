@@ -1,0 +1,106 @@
+{
+  "checks": [
+    {
+      "name": "make reproduce works",
+      "passed": false,
+      "details": "no replay/offline proof artifact found"
+    },
+    {
+      "name": "gate check passes including after restart",
+      "passed": false,
+      "details": "C:\\Users\\Mukesh\\Downloads\\ParchiAi\\out\\gate_check.json (passed=True, restart=True, live=False)"
+    },
+    {
+      "name": "answers cite evidence and all three gaps refuse",
+      "passed": false,
+      "details": "no persisted answer set found"
+    },
+    {
+      "name": "ledger has all 10 stages including allocations",
+      "passed": true,
+      "details": "C:\\Users\\Mukesh\\Downloads\\ParchiAi\\out\\ledger.sqlite (missing stages=[])"
+    },
+    {
+      "name": "ablation table contains five runs",
+      "passed": false,
+      "details": "ablation results are missing"
+    },
+    {
+      "name": "cache curve exists with threshold marked",
+      "passed": false,
+      "details": "cache curve artifact is missing"
+    },
+    {
+      "name": "replay works with network disabled",
+      "passed": false,
+      "details": "no replay/offline proof artifact found"
+    },
+    {
+      "name": "cost_report.md states limitations and assumptions",
+      "passed": true,
+      "details": "C:\\Users\\Mukesh\\Downloads\\ParchiAi\\out\\cost_report.md (assumptions=True, limitations=True)"
+    },
+    {
+      "name": "deck_reconciliation.md exists",
+      "passed": true,
+      "details": "C:\\Users\\Mukesh\\Downloads\\ParchiAi\\out\\deck_reconciliation.md"
+    },
+    {
+      "name": "P6 report includes intervals and generated-artifact provenance",
+      "passed": true,
+      "details": "intervals=True, generated/hash-verified=True"
+    },
+    {
+      "name": "test split ran exactly once per required profile",
+      "passed": false,
+      "details": "selected product configuration is missing; observed 0 test-run records; once selected, expected exactly baseline_frontier, baseline_mid, and selected configuration; test gate: v2 questions and human-approved FROZEN_v2.sha256 are absent."
+    },
+    {
+      "name": "selection rule was committed before dev runs",
+      "passed": true,
+      "details": "rule commit=4ad3e7c (1797082910), first dev artifact mtime=1797083307"
+    },
+    {
+      "name": "Pareto chart exists",
+      "passed": true,
+      "details": "C:\\Users\\Mukesh\\Downloads\\ParchiAi\\out\\pareto.png (45046 bytes)"
+    },
+    {
+      "name": "P6 deck reconciliation exists",
+      "passed": true,
+      "details": "C:\\Users\\Mukesh\\Downloads\\ParchiAi\\out\\deck_reconciliation.md"
+    },
+    {
+      "name": "offline replay proof exists",
+      "passed": false,
+      "details": "no replay/offline proof artifact found"
+    },
+    {
+      "name": "deliverable: prototype",
+      "passed": true,
+      "details": "Streamlit app and launcher"
+    },
+    {
+      "name": "deliverable: cost breakdown",
+      "passed": true,
+      "details": "cost report artifact"
+    },
+    {
+      "name": "deliverable: savings evidence",
+      "passed": false,
+      "details": "eval/savings evidence artifact"
+    },
+    {
+      "name": "deliverable: optimization write-up",
+      "passed": true,
+      "details": "WRITEUP.md or out/optimization_writeup.md"
+    },
+    {
+      "name": "deliverable: quality report",
+      "passed": false,
+      "details": "quality report is missing"
+    }
+  ],
+  "passed": 10,
+  "total": 20
+}

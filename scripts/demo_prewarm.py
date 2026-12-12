@@ -26,6 +26,7 @@ def prewarm(
     *,
     session_id: str | None = None,
     profile: str = "optimized",
+    output_path: Path | None = None,
 ) -> dict:
     session_id = session_id or f"demo-{uuid.uuid4()}"
     responses = []
@@ -48,6 +49,9 @@ def prewarm(
                 "answer": value.get("answer", ""),
                 "citations": value.get("citations", []),
                 "refused": bool(value.get("refused")),
+                "total_cost_inr": value.get("total_cost_inr"),
+                "total_cost_usd": value.get("total_cost_usd"),
+                "placeholder_pricing": bool(value.get("placeholder_pricing")),
             })
     output = {
         "session_id": session_id,
@@ -55,9 +59,19 @@ def prewarm(
         "created_at": datetime.now(timezone.utc).isoformat(),
         "turns": responses,
     }
-    out_dir = ROOT / "out"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "demo_session.json").write_text(
+    costs = [turn.get("total_cost_inr") for turn in responses]
+    known_costs = all(isinstance(value, (int, float)) for value in costs)
+    output["scripted_five_turn_cost"] = {
+        "turns": len(responses),
+        "cost_inr": sum(float(value) for value in costs) if known_costs else None,
+        "reportable": known_costs and not any(
+            turn.get("placeholder_pricing") for turn in responses
+        ),
+        "definition": "sum of product-ledger costs for the five scripted chat turns",
+    }
+    destination = output_path or ROOT / "out" / "demo_session.json"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(
         json.dumps(output, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
@@ -71,18 +85,24 @@ def main(argv=None) -> int:
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     parser.add_argument("--session-id")
     parser.add_argument("--profile", choices=("baseline", "optimized"), default="optimized")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=ROOT / "out" / "demo_session.json",
+    )
     args = parser.parse_args(argv)
     try:
         result = prewarm(
             args.base_url,
             session_id=args.session_id,
             profile=args.profile,
+            output_path=args.output,
         )
     except httpx.HTTPError as exc:
         print(f"Demo prewarm failed: {type(exc).__name__}", file=sys.stderr)
         return 1
     print(f"Prewarmed persisted session {result['session_id']} ({len(result['turns'])} turns).")
-    print(f"Saved demo state to {ROOT / 'out' / 'demo_session.json'}")
+    print(f"Saved demo state to {args.output}")
     for index, turn in enumerate(result["turns"], 1):
         state = "refusal" if turn["refused"] else "answered"
         print(f"{index}. {state}: {turn['answer']}")

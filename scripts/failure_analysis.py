@@ -105,9 +105,16 @@ def render_report(report: dict[str, Any]) -> str:
         f"- Run mode: `{report.get('llm_mode', 'unknown')}`",
         f"- Wrong answers analyzed: {total_wrong}",
         "",
+    ]
+    if report.get("llm_mode") == "fake":
+        lines.extend([
+            "- **TEST-ONLY FakeLLM diagnostic; not product or held-out test evidence.**",
+            "",
+        ])
+    lines.extend([
         "| Category | Count |",
         "|---|---:|",
-    ]
+    ])
     lines.extend(f"| `{category}` | {counts.get(category, 0)} |" for category in CATEGORIES)
     lines.extend(["", "## Examples", ""])
     for category in CATEGORIES:
