@@ -1,0 +1,128 @@
+{
+  "label": "MODELLED",
+  "generated_at": "2026-12-12T14:00:35.362468+00:00",
+  "reportable": false,
+  "status": "MODELLED \u2014 INPUTS TBD/NOT REPORTABLE",
+  "assumptions": {
+    "conversations_per_employee_per_month": 20.0,
+    "host_utilization": 0.7,
+    "hours_per_month": 730.0,
+    "monthly_capacity_formula": "measured_queries_per_hour * hours_per_month * utilization",
+    "hosts_formula": "ceil(monthly_conversations / monthly_capacity_per_host), minimum 1",
+    "product_cost_excludes_stage": "infra_alloc (host infrastructure is added as stepped hosts)",
+    "ingestion_alloc_included": true,
+    "throughput_source": "out\\p6\\infra_measured.json",
+    "ledger_source": "out\\p6\\dev\\optimized\\ledger.sqlite",
+    "pricing_source": "tests\\b_pricing_fixture.yaml",
+    "baseline_model": "TBD"
+  },
+  "scenarios": {
+    "baseline": {
+      "source_profile": "TBD",
+      "measured_product_cost_per_conversation": "TBD",
+      "measured_queries_per_hour": 7753.949870679645,
+      "volumes": [
+        {
+          "monthly_conversations": 1000,
+          "employees_at_assumption": 50,
+          "queries_per_hour_per_host": "TBD",
+          "monthly_capacity_per_host": "TBD",
+          "hosts_needed": "TBD",
+          "infrastructure_cost_usd": "TBD",
+          "product_cost_usd": "TBD",
+          "monthly_cost_usd": "TBD",
+          "monthly_cost_inr": "TBD",
+          "cost_per_conversation_usd": "TBD",
+          "cost_per_conversation_inr": "TBD",
+          "cost_per_conversation_usd_ci95": "TBD",
+          "cost_per_conversation_inr_ci95": "TBD"
+        },
+        {
+          "monthly_conversations": 10000,
+          "employees_at_assumption": 500,
+          "queries_per_hour_per_host": "TBD",
+          "monthly_capacity_per_host": "TBD",
+          "hosts_needed": "TBD",
+          "infrastructure_cost_usd": "TBD",
+          "product_cost_usd": "TBD",
+          "monthly_cost_usd": "TBD",
+          "monthly_cost_inr": "TBD",
+          "cost_per_conversation_usd": "TBD",
+          "cost_per_conversation_inr": "TBD",
+          "cost_per_conversation_usd_ci95": "TBD",
+          "cost_per_conversation_inr_ci95": "TBD"
+        },
+        {
+          "monthly_conversations": 100000,
+          "employees_at_assumption": 5000,
+          "queries_per_hour_per_host": "TBD",
+          "monthly_capacity_per_host": "TBD",
+          "hosts_needed": "TBD",
+          "infrastructure_cost_usd": "TBD",
+          "product_cost_usd": "TBD",
+          "monthly_cost_usd": "TBD",
+          "monthly_cost_inr": "TBD",
+          "cost_per_conversation_usd": "TBD",
+          "cost_per_conversation_inr": "TBD",
+          "cost_per_conversation_usd_ci95": "TBD",
+          "cost_per_conversation_inr_ci95": "TBD"
+        }
+      ]
+    },
+    "optimized": {
+      "source_profile": "optimized",
+      "measured_product_cost_per_conversation": {
+        "cost_usd": 0.00065739,
+        "cost_inr": 0.052591200000000005
+      },
+      "measured_queries_per_hour": 7753.949870679645,
+      "volumes": [
+        {
+          "monthly_conversations": 1000,
+          "employees_at_assumption": 50,
+          "queries_per_hour_per_host": "TBD",
+          "monthly_capacity_per_host": "TBD",
+          "hosts_needed": "TBD",
+          "infrastructure_cost_usd": "TBD",
+          "product_cost_usd": "TBD",
+          "monthly_cost_usd": "TBD",
+          "monthly_cost_inr": "TBD",
+          "cost_per_conversation_usd": "TBD",
+          "cost_per_conversation_inr": "TBD",
+          "cost_per_conversation_usd_ci95": "TBD",
+          "cost_per_conversation_inr_ci95": "TBD"
+        },
+        {
+          "monthly_conversations": 10000,
+          "employees_at_assumption": 500,
+          "queries_per_hour_per_host": "TBD",
+          "monthly_capacity_per_host": "TBD",
+          "hosts_needed": "TBD",
+          "infrastructure_cost_usd": "TBD",
+          "product_cost_usd": "TBD",
+          "monthly_cost_usd": "TBD",
+          "monthly_cost_inr": "TBD",
+          "cost_per_conversation_usd": "TBD",
+          "cost_per_conversation_inr": "TBD",
+          "cost_per_conversation_usd_ci95": "TBD",
+          "cost_per_conversation_inr_ci95": "TBD"
+        },
+        {
+          "monthly_conversations": 100000,
+          "employees_at_assumption": 5000,
+          "queries_per_hour_per_host": "TBD",
+          "monthly_capacity_per_host": "TBD",
+          "hosts_needed": "TBD",
+          "infrastructure_cost_usd": "TBD",
+          "product_cost_usd": "TBD",
+          "monthly_cost_usd": "TBD",
+          "monthly_cost_inr": "TBD",
+          "cost_per_conversation_usd": "TBD",
+          "cost_per_conversation_inr": "TBD",
+          "cost_per_conversation_usd_ci95": "TBD",
+          "cost_per_conversation_inr_ci95": "TBD"
+        }
+      ]
+    }
+  }
+}

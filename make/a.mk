@@ -1,4 +1,4 @@
-.PHONY: setup test security-check prompt6-grid build-index integrate-1 integrate-2 integrate-3 measure record scale-model reconcile-deck definition-of-done check-pricing llm-smoke
+.PHONY: setup test security-check prompt6-grid prompt6-report build-index integrate-1 integrate-2 integrate-3 measure record scale-model reconcile-deck definition-of-done check-pricing llm-smoke
 
 setup:
 	python -m pip install -r requirements.txt
@@ -11,6 +11,9 @@ security-check:
 
 prompt6-grid:
 	python scripts/prompt6_grid.py $(P6_ARGS)
+
+prompt6-report:
+	python scripts/prompt6_report.py
 
 build-index:
 	python scripts/build_index.py

@@ -5,6 +5,7 @@ import argparse
 import csv
 import json
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -181,6 +182,7 @@ def _check_cache_curve() -> tuple[bool, str]:
 
 def _check_replay() -> tuple[bool, str]:
     path, data = _read_json([
+        OUT / "p6" / "replay" / "reproduce.json",
         OUT / "reproduce.json",
         OUT / "replay_proof.json",
         OUT / "reproduction_result.json",
@@ -237,6 +239,112 @@ def _check_deck() -> tuple[bool, str]:
     return path.exists(), str(path) if path.exists() else f"{path} is missing"
 
 
+def _p6_grid() -> dict[str, Any]:
+    _, value = _read_json([OUT / "p6" / "grid_summary.json"])
+    return value if isinstance(value, dict) else {}
+
+
+def _check_report_intervals_and_provenance() -> tuple[bool, str]:
+    report = OUT / "cost_report.md"
+    metadata_path = OUT / "cost_report_metadata.json"
+    if not report.exists() or not metadata_path.exists():
+        return False, "cost_report.md or its generated-artifact metadata is missing"
+    try:
+        content = report.read_text(encoding="utf-8")
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        return False, f"report metadata unreadable: {type(error).__name__}"
+    import hashlib
+
+    actual_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
+    intervals = "95% wilson" in content.casefold() and "95% bootstrap ci" in content.casefold()
+    generated = (
+        metadata.get("generated") is True
+        and metadata.get("generated_by") == "scripts/prompt6_report.py"
+        and metadata.get("report_sha256") == actual_hash
+        and isinstance(metadata.get("source_sha256"), dict)
+        and bool(metadata.get("source_sha256"))
+        and "metrics are not hand-entered" in content.casefold()
+    )
+    return intervals and generated, (
+        f"intervals={intervals}, generated/hash-verified={generated}"
+    )
+
+
+def _check_p6_test_runs_once_per_profile() -> tuple[bool, str]:
+    grid = _p6_grid()
+    selected = grid.get("selected_profile")
+    log = OUT / "test_split_runs.log"
+    records = []
+    if log.exists():
+        for line in log.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(record, dict):
+                records.append(record)
+    expected = {"baseline_frontier", "baseline_mid"}
+    if isinstance(selected, str) and selected:
+        expected.add(selected)
+    else:
+        blocker = grid.get("test_split_blocker", "held-out inputs are unavailable")
+        return False, (
+            f"selected product configuration is missing; observed {len(records)} "
+            "test-run records; once selected, expected exactly "
+            "baseline_frontier, baseline_mid, and selected configuration; "
+            f"test gate: {blocker}"
+        )
+    counts: dict[str, int] = {}
+    for record in records:
+        profile = str(record.get("profile", ""))
+        counts[profile] = counts.get(profile, 0) + 1
+    exact = set(counts) == expected and all(counts[name] == 1 for name in expected)
+    return exact, f"expected exactly once each {sorted(expected)}; observed {counts}"
+
+
+def _check_rule_committed_before_dev() -> tuple[bool, str]:
+    grid = _p6_grid()
+    rule_commit = str(grid.get("selection_rule_commit") or "")
+    if not rule_commit:
+        return False, "grid summary lacks the predeclared-rule commit SHA"
+    result = subprocess.run(
+        ["git", "show", "-s", "--format=%ct", rule_commit],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode or not result.stdout.strip().isdigit():
+        return False, f"could not resolve selection-rule commit {rule_commit}"
+    commit_time = int(result.stdout.strip())
+    run_artifacts = []
+    for point in grid.get("points") or []:
+        profile = point.get("profile")
+        if profile:
+            path = OUT / "p6" / "dev" / str(profile) / f"eval_{profile}.json"
+            if path.exists():
+                run_artifacts.append(path)
+    if not run_artifacts:
+        return False, f"no dev artifacts to compare against rule commit {rule_commit[:8]}"
+    first_run_time = min(path.stat().st_mtime for path in run_artifacts)
+    passed = commit_time <= first_run_time
+    return passed, (
+        f"rule commit={rule_commit[:8]} ({commit_time}), "
+        f"first dev artifact mtime={int(first_run_time)}"
+    )
+
+
+def _check_pareto() -> tuple[bool, str]:
+    path = OUT / "pareto.png"
+    return path.exists() and path.stat().st_size > 0, (
+        f"{path} ({path.stat().st_size} bytes)" if path.exists()
+        else f"{path} is missing"
+    )
+
+
 def evaluate() -> dict[str, tuple[bool, str]]:
     prototype = (ROOT / "app" / "streamlit_app.py").exists() and (ROOT / "app" / "launch.py").exists()
     cost_report = any((OUT / name).exists() for name in ("cost_report.md", "cost_breakdown.md"))
@@ -255,6 +363,12 @@ def evaluate() -> dict[str, tuple[bool, str]]:
         "replay works with network disabled": _check_replay(),
         "cost_report.md states limitations and assumptions": _check_cost_report(),
         "deck_reconciliation.md exists": _check_deck(),
+        "P6 report includes intervals and generated-artifact provenance": _check_report_intervals_and_provenance(),
+        "test split ran exactly once per required profile": _check_p6_test_runs_once_per_profile(),
+        "selection rule was committed before dev runs": _check_rule_committed_before_dev(),
+        "Pareto chart exists": _check_pareto(),
+        "P6 deck reconciliation exists": _check_deck(),
+        "offline replay proof exists": _check_replay(),
         "deliverable: prototype": (prototype, "Streamlit app and launcher"),
         "deliverable: cost breakdown": (cost_report, "cost report artifact"),
         "deliverable: savings evidence": (savings, "eval/savings evidence artifact"),

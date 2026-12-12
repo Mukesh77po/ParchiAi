@@ -26,7 +26,7 @@ CITY_OPTIONS = [
     "Kolkata", "Ahmedabad", "Jaipur", "Lucknow", "Kochi", "Indore",
 ]
 POLICY_VERSION = str(load_settings().get("policy_version", "v1.0"))
-_COST_BUDGET_INR = float(load_pricing(enforce=False).get("cost_budget_inr", 1.0))
+_COST_BUDGET_INR = float(load_pricing(enforce=False)["cost_budget_inr"])
 
 
 def _request(method: str, path: str, **kwargs):
@@ -904,6 +904,15 @@ with evidence_tab:
         st.info("No reportable evidence artifacts yet. Missing metrics are shown as TBD.")
 
     _headline_cards(summary)
+    pareto_path = OUT_DIR / "pareto.png"
+    if pareto_path.exists():
+        st.image(
+            str(pareto_path),
+            width="stretch",
+            caption="Prompt 6 cost/accuracy operating points; see report for provenance and limitations.",
+        )
+    else:
+        st.info("Pareto chart is unavailable until operating-point evidence is generated.")
     for baseline_name, paired_key in (
         ("baseline_mid", "paired_accuracy_optimized_minus_baseline_mid"),
         ("baseline_frontier", "paired_accuracy_optimized_minus_baseline_frontier"),

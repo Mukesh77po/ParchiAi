@@ -47,22 +47,44 @@ BUDGET_INR = float(load_yaml(ROOT / "config" / "pricing.yaml")["cost_budget_inr"
 FIXTURE_PRICING = ROOT / "tests" / "b_pricing_fixture.yaml"
 
 
-def _ledger_samples(path: Path) -> tuple[list[float], list[float]]:
+def _ledger_samples(
+    path: Path, items: list[dict[str, Any]]
+) -> tuple[list[float], list[float]]:
     if not path.exists():
         return [], []
     try:
         with sqlite3.connect(path) as connection:
             rows = connection.execute(
-                """SELECT session_id, SUM(cost_inr), SUM(cost_usd)
+                """SELECT session_id, SUM(cost_inr), SUM(cost_usd),
+                          COUNT(DISTINCT turn_index), MAX(created_at)
                    FROM ledger
                    WHERE shadow=0 AND stage <> 'turn_summary'
                    GROUP BY session_id"""
             ).fetchall()
     except sqlite3.Error:
         return [], []
+    selected = []
+    for item in items:
+        question_id = item.get("id")
+        if question_id is None:
+            continue
+        prefix = f"eval-{question_id}-"
+        candidates = [row for row in rows if str(row[0]).startswith(prefix)]
+        if candidates:
+            # If a profile run was interrupted and resumed in the same folder,
+            # count only the latest full-run session for each question.
+            expected_turns = int(item.get("turn_count") or 1)
+            selected.append(max(
+                candidates,
+                key=lambda row: (
+                    int(row[3]) == expected_turns,
+                    int(row[3]),
+                    str(row[4]),
+                ),
+            ))
     return (
-        [float(row[1] or 0.0) for row in rows],
-        [float(row[2] or 0.0) for row in rows],
+        [float(row[1] or 0.0) for row in selected],
+        [float(row[2] or 0.0) for row in selected],
     )
 
 
@@ -81,9 +103,18 @@ def _point_from_artifact(profile: str, run_dir: Path, mode: str) -> dict[str, An
             "error": "evaluation artifact was not written",
             "mode": mode,
         }
-    report = json.loads(report_path.read_text(encoding="utf-8"))
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {
+            "profile": profile,
+            "status": "invalid",
+            "error": "evaluation artifact is incomplete or invalid",
+            "mode": mode,
+        }
     aggregate = report.get("aggregate") or {}
-    costs_inr, costs_usd = _ledger_samples(run_dir / "ledger.sqlite")
+    items = report.get("items") or []
+    costs_inr, costs_usd = _ledger_samples(run_dir / "ledger.sqlite", items)
     cost_inr = sum(costs_inr) / len(costs_inr) if costs_inr else None
     cost_usd = sum(costs_usd) / len(costs_usd) if costs_usd else None
     cost_ci_inr = bootstrap_mean_interval(costs_inr, seed=SEED) if costs_inr else None
@@ -232,18 +263,21 @@ def write_pareto(
         draw.text((left - 55, y - 8), f"{value:.0%}", fill="#35485e", font=small_font)
     budget_x = left + (right - left) * min(BUDGET_INR / max_cost, 1)
     draw.line((budget_x, top, budget_x, bottom), fill="#d47a00", width=3)
-    draw.text((budget_x + 5, top + 5), "Fixed budget INR 1.00", fill="#a35d00",
+    draw.text((budget_x + 5, top + 5), "INR 1.00 target (5-turn reference only)", fill="#a35d00",
               font=small_font)
     draw.text(((left + right) // 2 - 65, height - 53),
               "Test-fixture cost per dev conversation (INR; not reportable)",
               fill="#17324d", font=label_font)
     draw.text((18, top - 22), "Accuracy", fill="#17324d", font=label_font)
 
-    colors = {
-        "baseline_frontier": "#82368c",
-        "baseline_mid": "#2864a5",
-        "optimized": "#16804a",
-    }
+    point_palette = (
+        "#2864a5", "#82368c", "#008b8b", "#c76b00", "#5969b2",
+        "#ad3b63", "#627d32", "#a15bb0", "#16804a", "#cc4e00",
+        "#0077a8", "#8a6d3b", "#555555",
+    )
+    colors = {name: point_palette[index % len(point_palette)]
+              for index, name in enumerate(GRID)}
+    clusters: dict[tuple[float, float], list[tuple[float, float]]] = {}
     for index, point in enumerate(points):
         cost = point.get("mean_cost_inr_per_dev_conversation")
         accuracy = point.get("accuracy")
@@ -269,13 +303,22 @@ def write_pareto(
             draw.line((x - 5, y_low, x + 5, y_low), fill=color, width=2)
             draw.line((x - 5, y_high, x + 5, y_high), fill=color, width=2)
         draw.ellipse((x - 7, y - 7, x + 7, y + 7), fill=color, outline="white", width=1)
+        clusters.setdefault((round(float(cost), 4), round(float(accuracy), 4)), []).append((x, y))
         label = point["profile"]
         if label in {"baseline_mid", "baseline_frontier"} or label == selected:
-            draw.text((x + 8, y - 16), label, fill=color, font=small_font)
+            offset_y = -28 if label == "baseline_mid" else 8 if label == "baseline_frontier" else -16
+            draw.text((x + 9, y + offset_y), label, fill=color, font=small_font)
+    for members in clusters.values():
+        if len(members) > 1:
+            x, y = members[0]
+            draw.rounded_rectangle((x + 5, y - 24, x + 34, y - 7), radius=4,
+                                  fill="white", outline="#526579", width=1)
+            draw.text((x + 9, y - 23), f"×{len(members)}", fill="#35485e",
+                      font=small_font)
     footer = (
-        f"Selected configuration: {selected}"
+        f"Selected configuration: {selected}; overlapping markers are counted"
         if selected else
-        "No configuration selected: reportable live/replay grid is unavailable."
+        "No configuration selected; overlapping markers are counted and named in the report."
     )
     draw.text((left, bottom + 53), footer, fill="#a02f2f", font=small_font)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -288,6 +331,7 @@ def run_grid(
     profiles: tuple[str, ...] = GRID,
     root_out: Path = OUT,
     test_fixture_prices: bool | None = None,
+    rehydrate_only: bool = False,
 ) -> dict[str, Any]:
     configured = load_settings().get("profiles", {})
     missing_profiles = sorted(set(profiles) - set(configured))
@@ -309,8 +353,8 @@ def run_grid(
         "PARCHIAI_CHROMA_PATH": str(root_out / "p6" / "chroma"),
         "PARCHIAI_POLICY_FACTS_DB": str(root_out / "p6" / "policy_facts.sqlite"),
     })
-    points = []
-    for profile in profiles:
+    run_statuses = {}
+    for profile in (() if rehydrate_only else profiles):
         run_dir = grid_out / profile
         run_dir.mkdir(parents=True, exist_ok=True)
         command = [
@@ -338,17 +382,26 @@ def run_grid(
         if process.returncode:
             print(process.stdout, end="")
             print(process.stderr, end="", file=sys.stderr)
-            points.append({
+            run_statuses[profile] = {
                 "profile": profile,
                 "status": "failed",
                 "mode": mode,
                 "exit_code": process.returncode,
                 "error": (process.stderr or process.stdout)[-1500:],
-            })
+            }
             continue
         print(process.stdout.strip())
-        points.append(_point_from_artifact(profile, run_dir, mode))
+        run_statuses[profile] = {"profile": profile, "status": "ran", "mode": mode}
 
+    # Rehydrate the full declared grid from its per-point artifacts. This also
+    # permits long Windows runs to be resumed in bounded profile batches.
+    points = []
+    for profile in GRID:
+        run_dir = grid_out / profile
+        artifact_point = _point_from_artifact(profile, run_dir, mode)
+        if artifact_point.get("status") != "complete" and profile in run_statuses:
+            artifact_point.update(run_statuses[profile])
+        points.append(artifact_point)
     _paired_to_mid(points)
     selected, selection_reason = _select(points, mode)
     summary = {
@@ -405,12 +458,17 @@ def main(argv: list[str] | None = None) -> int:
         "--test-fixture-prices", action="store_true",
         help="use test-only tariffs for diagnostics; never product-reportable",
     )
+    parser.add_argument(
+        "--rehydrate-only", action="store_true",
+        help="recompute summary/chart from completed per-profile artifacts without running models",
+    )
     args = parser.parse_args(argv)
     run_grid(
         mode=args.llm,
         profiles=tuple(args.profiles),
         root_out=args.out_dir,
         test_fixture_prices=(args.test_fixture_prices or args.llm == "fake"),
+        rehydrate_only=args.rehydrate_only,
     )
     return 0
 

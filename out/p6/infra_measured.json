@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "measured_at": "2026-12-12T14:00:06.592505+00:00",
+  "base_url": "http://127.0.0.1:53880",
+  "measurement_mode": "fake",
+  "reportable": false,
+  "test_only_pricing": true,
+  "pricing_placeholder": false,
+  "api_placeholder_pricing": true,
+  "api_reported_stages": "fake",
+  "eval_question_count": 40,
+  "eval_set_frozen": true,
+  "queries_per_concurrency": 200,
+  "recommended_queries_per_hour": 15507.89974135929,
+  "config_updated": false,
+  "recommended_source_concurrency": 4,
+  "measurements": {
+    "1": {
+      "concurrency": 1,
+      "requested_queries": 200,
+      "successful_queries": 200,
+      "failed_queries": 0,
+      "elapsed_seconds": 48.66081650000001,
+      "queries_per_hour": 14796.299194856292,
+      "profile_throughput": {
+        "baseline": {
+          "successful_queries": 100,
+          "queries_per_hour": 7398.149597428146
+        },
+        "optimized": {
+          "successful_queries": 100,
+          "queries_per_hour": 7398.149597428146
+        }
+      },
+      "p50_latency_ms": 25546.67450000011,
+      "p95_latency_ms": 45409.52110000012,
+      "first_request_latency_ms": 397.4141999999574,
+      "resource_sampler": "psutil",
+      "system_cpu_percent_avg": 42.439419087136926,
+      "system_cpu_percent_peak": 100.0,
+      "system_memory_percent_avg": 71.43775933609959,
+      "system_memory_used_bytes_peak": 12556324864.0,
+      "api_process_cpu_percent_avg": 56.21825726141079,
+      "api_process_rss_bytes_peak": 79704064.0,
+      "resource_samples": 241,
+      "errors": []
+    },
+    "4": {
+      "concurrency": 4,
+      "requested_queries": 200,
+      "successful_queries": 200,
+      "failed_queries": 0,
+      "elapsed_seconds": 46.42795039999987,
+      "queries_per_hour": 15507.89974135929,
+      "profile_throughput": {
+        "baseline": {
+          "successful_queries": 100,
+          "queries_per_hour": 7753.949870679645
+        },
+        "optimized": {
+          "successful_queries": 100,
+          "queries_per_hour": 7753.949870679645
+        }
+      },
+      "p50_latency_ms": 20029.64030000021,
+      "p95_latency_ms": 43224.78130000013,
+      "first_request_latency_ms": 1010.27339999996,
+      "resource_sampler": "psutil",
+      "system_cpu_percent_avg": 56.452511415525116,
+      "system_cpu_percent_peak": 100.0,
+      "system_memory_percent_avg": 73.42465753424658,
+      "system_memory_used_bytes_peak": 12652326912.0,
+      "api_process_cpu_percent_avg": 81.72557077625571,
+      "api_process_rss_bytes_peak": 101154816.0,
+      "resource_samples": 219,
+      "errors": []
+    },
+    "8": {
+      "concurrency": 8,
+      "requested_queries": 200,
+      "successful_queries": 200,
+      "failed_queries": 0,
+      "elapsed_seconds": 76.02171829999997,
+      "queries_per_hour": 9470.977716640224,
+      "profile_throughput": {
+        "baseline": {
+          "successful_queries": 100,
+          "queries_per_hour": 4735.488858320112
+        },
+        "optimized": {
+          "successful_queries": 100,
+          "queries_per_hour": 4735.488858320112
+        }
+      },
+      "p50_latency_ms": 39594.73109999999,
+      "p95_latency_ms": 72273.34059999998,
+      "first_request_latency_ms": 1735.755700000027,
+      "resource_sampler": "psutil",
+      "system_cpu_percent_avg": 44.51003039513677,
+      "system_cpu_percent_peak": 100.0,
+      "system_memory_percent_avg": 74.08632218844986,
+      "system_memory_used_bytes_peak": 12707737600.0,
+      "api_process_cpu_percent_avg": 86.84316109422493,
+      "api_process_rss_bytes_peak": 140816384.0,
+      "resource_samples": 329,
+      "errors": []
+    }
+  },
+  "assumptions": [
+    "Each request creates an isolated session.",
+    "Profiles alternate baseline/optimized; questions cycle through the current eval file.",
+    "CPU and memory are sampled during each load batch; API process metrics are included when available.",
+    "STAGES=fake and test-only pricing measurements are diagnostics only."
+  ]
+}

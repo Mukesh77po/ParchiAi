@@ -24,9 +24,7 @@ report:
 	$(PYTHON) scripts/make_report.py
 
 reproduce:
-	$(MAKE) eval-all LLM=replay JUDGE=replay
-	$(PYTHON) scripts/reproduce.py
-	$(MAKE) report
+	$(PYTHON) scripts/prompt6_reproduce.py
 
 reproduce-live:
 	$(MAKE) eval-all LLM=live JUDGE=live

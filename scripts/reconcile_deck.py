@@ -72,6 +72,7 @@ def _read_json_artifacts(out_dir: Path) -> list[tuple[Path, Any]]:
         "eval_summary.json", "evaluation_summary.json", "eval_results.json",
         "run_eval.json", "report.json", "cost_report.json",
         "cache_curve.json", "ablation_results.json", "scale_model.json",
+        "grid_summary.json",
     )
     artifacts = []
     for name in candidates:
@@ -193,12 +194,28 @@ def _interval_claim_status(interval, expected, *, tolerance: float = 0.0, minimu
 
 def _summary_profile(out_dir: Path, profile: str) -> dict[str, Any]:
     path = out_dir / "eval_summary.json"
-    if not path.exists():
+    if path.exists():
+        try:
+            return (json.loads(path.read_text(encoding="utf-8")).get("profiles") or {}).get(profile, {})
+        except (OSError, json.JSONDecodeError):
+            pass
+    grid_path = out_dir / "p6" / "grid_summary.json"
+    if not grid_path.exists():
         return {}
     try:
-        return (json.loads(path.read_text(encoding="utf-8")).get("profiles") or {}).get(profile, {})
+        grid = json.loads(grid_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
+    if (
+        grid.get("split") != "test"
+        or grid.get("mode") not in {"live", "replay"}
+        or not grid.get("product_reportable")
+    ):
+        return {}
+    return next(
+        (point for point in grid.get("points", []) if point.get("profile") == profile),
+        {},
+    )
 
 
 def _interval_cost_text(inr, usd, ci_inr, ci_usd) -> str:
@@ -419,7 +436,11 @@ def reconcile(
             lines.append(f"- Exact replacement sentence: {replacement}")
             issues.append(name)
         elif status.startswith("TBD"):
-            lines.append(f"- Exact sentence remains unverified: {sentence}")
+            lines.append(f"- Exact current deck sentence: {sentence}")
+            lines.append(
+                '- Safe replacement: "No verified measurement is available for this claim; '
+                'do not present it as a result."'
+            )
         else:
             lines.append("- No sentence change required.")
         lines.append("")

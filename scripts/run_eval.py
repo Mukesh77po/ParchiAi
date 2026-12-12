@@ -1337,11 +1337,12 @@ def main(argv: list[str] | None = None) -> int:
         if isinstance(accuracy, (int, float)) and isinstance(accuracy_interval, dict)
         else "TBD"
     )
+    artifact_location = (args.out_dir or OUT_DIR) / f"eval_{report['profile']}.json"
     print(
         f"Eval completed: {report['aggregate']['count']} questions, "
         f"{report['aggregate']['correct']} deterministic-correct, "
         f"accuracy={accuracy_text} "
-        f"(out/{Path(report['profile']).name})"
+        f"({artifact_location})"
     )
     route_turns = report["aggregate"].get("route_turns") or {}
     if route_turns.get("total"):

@@ -1,0 +1,11 @@
+Policy update demo — temporary corpus copy; fake/test-only run.
+Chunks re-embedded: 2 / 28 (7.1%); unchanged vectors reused: 26.
+Cache entries invalidated: 1.
+Unrelated cache entry survived: yes.
+Update allocation: ₹0.01 ($0.0001) (TEST-ONLY — NOT REPORTABLE; fixture prices and measured host time).
+Unrounded test allocation from the same measured formula: ₹0.00795956 ($0.0000994944).
+New answer: The hotel reimbursement cap for L3 in Tier-1 is ₹7,100 each eligible night. [03_accommodation.md §3.2]
+
+Policy version used: v1.1.
+Stale cache hit: no; the old dependent answer misses and the new answer is Tier-0 grounded.
+Real corpus untouched: yes.

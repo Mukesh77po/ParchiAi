@@ -1,0 +1,619 @@
+{
+  "split": "dev",
+  "eval_version": "v1",
+  "mode": "fake",
+  "judge_mode": "none",
+  "temperature": 0.0,
+  "seed": 2026,
+  "cost_budget_inr": 1.0,
+  "fixed_budget": true,
+  "test_fixture_prices": true,
+  "product_reportable": false,
+  "selection_rule_commit": "4ad3e7c",
+  "selected_profile": null,
+  "selection_reason": "No product selection: diagnostic FakeLLM runs cannot satisfy the predeclared rule.",
+  "repeat_profiles": [],
+  "repeat_reason": "No product finalists: only fake diagnostics are available.",
+  "points": [
+    {
+      "profile": "baseline_frontier",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 6,
+      "accuracy": 0.15,
+      "accuracy_ci95": {
+        "low": 0.07061187717320358,
+        "high": 0.2907232436648971,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.1158032,
+      "mean_cost_inr_ci95": {
+        "low": 0.9976444800000001,
+        "high": 1.2483572
+      },
+      "mean_cost_usd_per_dev_conversation": 0.01394754,
+      "mean_cost_usd_ci95": {
+        "low": 0.012470556,
+        "high": 0.015604465000000001
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.0,
+      "tier0_share_ci95": {
+        "low": 6.938893903907228e-18,
+        "high": 0.07269781922049637,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.0,
+        "ci95": {
+          "low": 0.0,
+          "high": 0.0
+        },
+        "matched_questions": 40
+      }
+    },
+    {
+      "profile": "baseline_mid",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 6,
+      "accuracy": 0.15,
+      "accuracy_ci95": {
+        "low": 0.07061187717320358,
+        "high": 0.2907232436648971,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.1158032,
+      "mean_cost_inr_ci95": {
+        "low": 0.9976444800000001,
+        "high": 1.2483572
+      },
+      "mean_cost_usd_per_dev_conversation": 0.01394754,
+      "mean_cost_usd_ci95": {
+        "low": 0.012470556,
+        "high": 0.015604465000000001
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.0,
+      "tier0_share_ci95": {
+        "low": 6.938893903907228e-18,
+        "high": 0.07269781922049637,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.0,
+        "ci95": {
+          "low": 0.0,
+          "high": 0.0
+        },
+        "matched_questions": 40
+      }
+    },
+    {
+      "profile": "mid_rerank",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 6,
+      "accuracy": 0.15,
+      "accuracy_ci95": {
+        "low": 0.07061187717320358,
+        "high": 0.2907232436648971,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.0566652,
+      "mean_cost_inr_ci95": {
+        "low": 0.9519579,
+        "high": 1.1735900000000004
+      },
+      "mean_cost_usd_per_dev_conversation": 0.013208315000000002,
+      "mean_cost_usd_ci95": {
+        "low": 0.01189947375,
+        "high": 0.014669874999999997
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.0,
+      "tier0_share_ci95": {
+        "low": 6.938893903907228e-18,
+        "high": 0.07269781922049637,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.0,
+        "ci95": {
+          "low": 0.0,
+          "high": 0.0
+        },
+        "matched_questions": 40
+      }
+    },
+    {
+      "profile": "mid_cache",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 6,
+      "accuracy": 0.15,
+      "accuracy_ci95": {
+        "low": 0.07061187717320358,
+        "high": 0.2907232436648971,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.1172032,
+      "mean_cost_inr_ci95": {
+        "low": 0.9989671,
+        "high": 1.2496634800000002
+      },
+      "mean_cost_usd_per_dev_conversation": 0.013965040000000001,
+      "mean_cost_usd_ci95": {
+        "low": 0.01248708875,
+        "high": 0.0156207935
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.0,
+      "tier0_share_ci95": {
+        "low": 6.938893903907228e-18,
+        "high": 0.07269781922049637,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.0,
+        "ci95": {
+          "low": 0.0,
+          "high": 0.0
+        },
+        "matched_questions": 40
+      }
+    },
+    {
+      "profile": "router_only",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 6,
+      "accuracy": 0.15,
+      "accuracy_ci95": {
+        "low": 0.07061187717320358,
+        "high": 0.2907232436648971,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.1158032,
+      "mean_cost_inr_ci95": {
+        "low": 0.9976444800000001,
+        "high": 1.2483572
+      },
+      "mean_cost_usd_per_dev_conversation": 0.01394754,
+      "mean_cost_usd_ci95": {
+        "low": 0.012470556,
+        "high": 0.015604465000000001
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.0,
+      "tier0_share_ci95": {
+        "low": 6.938893903907228e-18,
+        "high": 0.07269781922049637,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.0,
+        "ci95": {
+          "low": 0.0,
+          "high": 0.0
+        },
+        "matched_questions": 40
+      }
+    },
+    {
+      "profile": "router_rerank",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 6,
+      "accuracy": 0.15,
+      "accuracy_ci95": {
+        "low": 0.07061187717320358,
+        "high": 0.2907232436648971,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.0566652,
+      "mean_cost_inr_ci95": {
+        "low": 0.9519579,
+        "high": 1.1735900000000004
+      },
+      "mean_cost_usd_per_dev_conversation": 0.013208315000000002,
+      "mean_cost_usd_ci95": {
+        "low": 0.01189947375,
+        "high": 0.014669874999999997
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.0,
+      "tier0_share_ci95": {
+        "low": 6.938893903907228e-18,
+        "high": 0.07269781922049637,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.0,
+        "ci95": {
+          "low": 0.0,
+          "high": 0.0
+        },
+        "matched_questions": 40
+      }
+    },
+    {
+      "profile": "router_rerank_compression",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 6,
+      "accuracy": 0.15,
+      "accuracy_ci95": {
+        "low": 0.07061187717320358,
+        "high": 0.2907232436648971,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.0502032000000001,
+      "mean_cost_inr_ci95": {
+        "low": 0.9443700700000002,
+        "high": 1.1691574900000001
+      },
+      "mean_cost_usd_per_dev_conversation": 0.013127539999999998,
+      "mean_cost_usd_ci95": {
+        "low": 0.011804625874999999,
+        "high": 0.014614468624999998
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.0,
+      "tier0_share_ci95": {
+        "low": 6.938893903907228e-18,
+        "high": 0.07269781922049637,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.0,
+        "ci95": {
+          "low": 0.0,
+          "high": 0.0
+        },
+        "matched_questions": 40
+      }
+    },
+    {
+      "profile": "small_only",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 6,
+      "accuracy": 0.15,
+      "accuracy_ci95": {
+        "low": 0.07061187717320358,
+        "high": 0.2907232436648971,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.1158032,
+      "mean_cost_inr_ci95": {
+        "low": 0.9976444800000001,
+        "high": 1.2483572
+      },
+      "mean_cost_usd_per_dev_conversation": 0.01394754,
+      "mean_cost_usd_ci95": {
+        "low": 0.012470556,
+        "high": 0.015604465000000001
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.0,
+      "tier0_share_ci95": {
+        "low": 6.938893903907228e-18,
+        "high": 0.07269781922049637,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.0,
+        "ci95": {
+          "low": 0.0,
+          "high": 0.0
+        },
+        "matched_questions": 40
+      }
+    },
+    {
+      "profile": "optimized",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 11,
+      "accuracy": 0.275,
+      "accuracy_ci95": {
+        "low": 0.16108016247667337,
+        "high": 0.42834955806210573,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.0325912000000002,
+      "mean_cost_inr_ci95": {
+        "low": 0.9321908000000001,
+        "high": 1.1456801300000001
+      },
+      "mean_cost_usd_per_dev_conversation": 0.01290739,
+      "mean_cost_usd_ci95": {
+        "low": 0.011652385000000001,
+        "high": 0.014321001625
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.16326530612244897,
+      "tier0_share_ci95": {
+        "low": 0.08512698370728837,
+        "high": 0.2903633843391683,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.125,
+        "ci95": {
+          "low": 0.025,
+          "high": 0.225
+        },
+        "matched_questions": 40
+      }
+    },
+    {
+      "profile": "optimized_no_cache",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 11,
+      "accuracy": 0.275,
+      "accuracy_ci95": {
+        "low": 0.16108016247667337,
+        "high": 0.42834955806210573,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.0321912000000002,
+      "mean_cost_inr_ci95": {
+        "low": 0.9317389500000002,
+        "high": 1.1451785799999998
+      },
+      "mean_cost_usd_per_dev_conversation": 0.01290239,
+      "mean_cost_usd_ci95": {
+        "low": 0.011646736874999999,
+        "high": 0.01431473225
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.16326530612244897,
+      "tier0_share_ci95": {
+        "low": 0.08512698370728837,
+        "high": 0.2903633843391683,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.125,
+        "ci95": {
+          "low": 0.025,
+          "high": 0.225
+        },
+        "matched_questions": 40
+      }
+    },
+    {
+      "profile": "optimized_no_tier0",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 6,
+      "accuracy": 0.15,
+      "accuracy_ci95": {
+        "low": 0.07061187717320358,
+        "high": 0.2907232436648971,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.0516032000000002,
+      "mean_cost_inr_ci95": {
+        "low": 0.9457484800000001,
+        "high": 1.1703644500000001
+      },
+      "mean_cost_usd_per_dev_conversation": 0.01314504,
+      "mean_cost_usd_ci95": {
+        "low": 0.011821856,
+        "high": 0.014629555625
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.0,
+      "tier0_share_ci95": {
+        "low": 6.938893903907228e-18,
+        "high": 0.07269781922049637,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.0,
+        "ci95": {
+          "low": 0.0,
+          "high": 0.0
+        },
+        "matched_questions": 40
+      }
+    },
+    {
+      "profile": "optimized_topk3",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 11,
+      "accuracy": 0.275,
+      "accuracy_ci95": {
+        "low": 0.16108016247667337,
+        "high": 0.42834955806210573,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.0326572,
+      "mean_cost_inr_ci95": {
+        "low": 0.9306178300000001,
+        "high": 1.14774853
+      },
+      "mean_cost_usd_per_dev_conversation": 0.012908215,
+      "mean_cost_usd_ci95": {
+        "low": 0.011632722875000001,
+        "high": 0.014346856625
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.16326530612244897,
+      "tier0_share_ci95": {
+        "low": 0.08512698370728837,
+        "high": 0.2903633843391683,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.125,
+        "ci95": {
+          "low": 0.025,
+          "high": 0.225
+        },
+        "matched_questions": 40
+      }
+    },
+    {
+      "profile": "optimized_topk5",
+      "status": "complete",
+      "mode": "fake",
+      "llm_mode": "fake",
+      "judge_mode": null,
+      "seed": 2026,
+      "temperature": 0.0,
+      "eval_file": "data\\eval\\questions.jsonl",
+      "eval_sha256": "a1e34ba14aa32e99ce18b4c769cbcc009d41f4dc0e9d2126f7e2cf15c9bba72b",
+      "eval_frozen": true,
+      "pricing_reportable": false,
+      "count": 40,
+      "correct": 11,
+      "accuracy": 0.275,
+      "accuracy_ci95": {
+        "low": 0.16108016247667337,
+        "high": 0.42834955806210573,
+        "confidence": 0.95
+      },
+      "mean_cost_inr_per_dev_conversation": 1.0325912000000002,
+      "mean_cost_inr_ci95": {
+        "low": 0.9320363200000001,
+        "high": 1.14579
+      },
+      "mean_cost_usd_per_dev_conversation": 0.01290739,
+      "mean_cost_usd_ci95": {
+        "low": 0.011650454,
+        "high": 0.014322375
+      },
+      "cost_basis": "TEST-ONLY fixture tariff; not product-reportable",
+      "tier0_share": 0.16326530612244897,
+      "tier0_share_ci95": {
+        "low": 0.08512698370728837,
+        "high": 0.2903633843391683,
+        "confidence": 0.95
+      },
+      "paired_accuracy_delta_vs_baseline_mid": {
+        "difference": 0.125,
+        "ci95": {
+          "low": 0.025,
+          "high": 0.225
+        },
+        "matched_questions": 40
+      }
+    }
+  ],
+  "test_split_runs": 0,
+  "test_split_blocker": "v2 questions and human-approved FROZEN_v2.sha256 are absent."
+}
