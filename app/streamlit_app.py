@@ -46,6 +46,17 @@ def _read_output_json(filename: str) -> dict | None:
         return None
 
 
+def _notice(kind: str, title: str, detail: str) -> None:
+    kind = kind if kind in {"warning", "error", "info"} else "info"
+    icon = {"warning": "!", "error": "×", "info": "i"}[kind]
+    st.markdown(
+        f'<div class="notice {kind}"><span class="notice-icon">{icon}</span>'
+        f'<div><strong>{html.escape(title)}</strong>'
+        f'<div class="notice-detail">{html.escape(detail)}</div></div></div>',
+        unsafe_allow_html=True,
+    )
+
+
 def _is_placeholder(item: dict | None) -> bool:
     if not item:
         return False
@@ -150,89 +161,6 @@ def _turn_badges(item: dict, *, shadow: bool = False) -> None:
         st.markdown(f'<div class="badge-row">{labels}</div>', unsafe_allow_html=True)
 
 
-def _show_turn(item: dict, *, shadow: bool = False) -> None:
-    answer = str(item.get("answer") or "No answer returned.")
-    st.markdown(answer)
-    _turn_badges(item, shadow=shadow)
-    _render_citations(item)
-
-    placeholder = _is_placeholder(item)
-    cost = "TBD" if placeholder else _display_cost(item)
-    latency = item.get("latency_ms")
-    latency_value = f"{float(latency):,.0f} ms" if isinstance(latency, (int, float)) else "—"
-    metric_left, metric_right = st.columns([1, 1])
-    with metric_left:
-        st.metric("Turn cost", cost)
-    with metric_right:
-        st.metric("Response time", latency_value)
-
-    costs = item.get("stage_costs") or []
-    st.markdown(
-        _stage_bar(costs, reportable=not placeholder),
-        unsafe_allow_html=True,
-    )
-    if costs:
-        with st.expander("Stage details", expanded=False):
-            rows = []
-            for stage in costs:
-                stage_cost = (
-                    "TBD" if placeholder
-                    else stage.get("cost_display") or (
-                        fmt_money(stage["cost_inr"], stage["cost_usd"])
-                        if isinstance(stage.get("cost_inr"), (int, float))
-                        and isinstance(stage.get("cost_usd"), (int, float))
-                        else "TBD"
-                    )
-                )
-                rows.append({
-                    "Stage": stage.get("stage", "—"),
-                    "Input tokens": stage.get("input_tokens", 0),
-                    "Output tokens": stage.get("output_tokens", 0),
-                    "Cost": stage_cost,
-                    "Latency": (
-                        f"{float(stage['latency_ms']):,.1f} ms"
-                        if isinstance(stage.get("latency_ms"), (int, float)) else "—"
-                    ),
-                    "Cache": "Hit" if stage.get("cache_hit") else "—",
-                    "Route": "Escalated" if stage.get("escalated") else "—",
-                    "Tokens": stage.get("token_source", "n/a"),
-                })
-            st.dataframe(rows, hide_index=True, width="stretch")
-    if placeholder:
-        st.warning(item.get("pricing_notice") or "PLACEHOLDER PRICING — NOT REPORTABLE")
-
-
-def _show_comparison(current: dict, shadow: dict | None) -> None:
-    if not shadow:
-        st.info("Turn comparison will appear here when enabled.")
-        return
-    normal_col, shadow_col = st.columns(2)
-    with normal_col:
-        st.markdown(
-            f'<div class="comparison-label">NORMAL · {html.escape(str(current.get("profile", "current")))}</div>',
-            unsafe_allow_html=True,
-        )
-        st.metric("Conversation state", "Saved")
-        st.metric("Turn cost", _display_cost(current))
-    with shadow_col:
-        if shadow.get("error"):
-            st.markdown('<div class="comparison-label">SHADOW</div>', unsafe_allow_html=True)
-            st.warning("Shadow comparison unavailable. Normal chat is unaffected.")
-        else:
-            st.markdown(
-                f'<div class="comparison-label shadow-label">SHADOW · {html.escape(str(shadow.get("profile", "other profile")))}</div>',
-                unsafe_allow_html=True,
-            )
-            st.metric("Session changes", "None")
-            st.metric("Shadow turn cost", _display_cost(shadow))
-            if shadow.get("placeholder_pricing"):
-                st.caption(shadow.get("pricing_notice") or "PLACEHOLDER PRICING — NOT REPORTABLE")
-            if shadow.get("answer"):
-                with st.expander("Shadow answer and sources", expanded=False):
-                    st.markdown(str(shadow.get("answer")))
-                    _render_citations(shadow)
-
-
 def _apply_styles():
     st.markdown(
         """
@@ -246,10 +174,28 @@ def _apply_styles():
           --canvas: #f5f8fc;
           --paper: #ffffff;
         }
+        .stApp {
+          --text-color: #14263d;
+          --background-color: #f5f8fc;
+          --secondary-background-color: #eef3f8;
+          --primary-color: #167d78;
+          color: var(--ink);
+        }
         html, body, [class*="css"] {
           font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
           color: var(--ink);
         }
+        [data-testid="stMarkdownContainer"] p,
+        [data-testid="stMarkdownContainer"] li,
+        [data-testid="stMarkdownContainer"] h1,
+        [data-testid="stMarkdownContainer"] h2,
+        [data-testid="stMarkdownContainer"] h3,
+        [data-testid="stMarkdownContainer"] h4,
+        [data-testid="stChatMessage"] p,
+        [data-testid="stCaptionContainer"] p {
+          color:#14263d !important;
+        }
+        [data-testid="stCaptionContainer"] p { color:#64748b !important; }
         [data-testid="stAppViewContainer"] { background: var(--canvas); }
         [data-testid="stHeader"] { background: rgba(245,248,252,.92); }
         [data-testid="stMainBlockContainer"] {
@@ -258,16 +204,42 @@ def _apply_styles():
           padding-bottom: 2.5rem;
         }
         [data-testid="stSidebar"] {
+          min-width: 270px !important;
+          max-width: 270px !important;
           background: #eef3f8;
           border-right: 1px solid var(--line);
+        }
+        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
+        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h1,
+        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h2,
+        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h3,
+        [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
+        [data-testid="stSidebar"] [data-testid="stCheckbox"] label,
+        [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {
+          color: #14263d !important;
         }
         [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h3 {
           color: var(--ink);
           letter-spacing: -.02em;
         }
+        [data-testid="stSidebar"] [data-baseweb="select"] > div {
+          background:#ffffff !important;
+          color:#14263d !important;
+          border:1px solid #cbd8e4 !important;
+          border-radius:10px !important;
+        }
+        [data-testid="stSidebar"] [data-baseweb="select"] input {
+          color:#14263d !important;
+        }
+        [data-testid="stSidebar"] [data-testid="stButton"] button {
+          color:#243b53 !important;
+          background:#ffffff !important;
+          border:1px solid #cbd8e4 !important;
+        }
         .hero {
           display:flex; align-items:center; justify-content:space-between; gap:1rem;
-          background:var(--paper); border:1px solid var(--line); border-radius:18px;
+          background:linear-gradient(105deg,#ffffff 68%,#f0f8f7);
+          border:1px solid var(--line); border-radius:18px;
           padding:1.15rem 1.35rem; margin:.25rem 0 1.1rem 0;
           box-shadow:0 4px 18px rgba(20,38,61,.04);
         }
@@ -278,7 +250,7 @@ def _apply_styles():
           box-shadow:0 5px 12px rgba(22,125,120,.18);
         }
         .hero-title { color:var(--ink); font-size:1.2rem; font-weight:750; line-height:1.25; }
-        .hero-subtitle { color:var(--muted); font-size:.88rem; margin-top:.18rem; }
+        .hero-subtitle { color:var(--muted); font-size:.84rem; margin-top:.18rem; }
         .hero-meta { display:flex; align-items:center; justify-content:flex-end; gap:.5rem; flex-wrap:wrap; }
         .status-pill {
           display:inline-flex; align-items:center; border-radius:999px; padding:.32rem .68rem;
@@ -306,15 +278,35 @@ def _apply_styles():
         }
         .section-heading { color:var(--ink); font-size:1.02rem; font-weight:700; margin:.15rem 0 .7rem; }
         .welcome-card {
+          position:relative; overflow:hidden;
           border:1px solid var(--line); border-radius:16px; background:var(--paper);
           padding:1.15rem 1.25rem; margin:.3rem 0 1rem;
+          box-shadow:0 5px 18px rgba(20,38,61,.035);
         }
-        .welcome-title { font-weight:720; color:var(--ink); font-size:1rem; margin-bottom:.25rem; }
-        .welcome-copy { color:var(--muted); font-size:.9rem; line-height:1.5; }
+        .welcome-title { position:relative; z-index:1; font-weight:720; color:var(--ink); font-size:1.02rem; margin-bottom:.25rem; }
+        .welcome-copy { position:relative; z-index:1; color:var(--muted); font-size:.9rem; line-height:1.5; }
         .suggestion-row { display:flex; flex-wrap:wrap; gap:.45rem; margin-top:.8rem; }
         .suggestion-chip {
           border:1px solid #d7e5e8; background:#f3faf9; color:#306965;
           border-radius:999px; padding:.3rem .62rem; font-size:.78rem;
+        }
+        .welcome-art {
+          position:absolute; right:1.1rem; top:.8rem; width:54px; height:62px;
+          border:1px solid #cfe5e2; border-radius:12px; background:#f4fbfa;
+          transform:rotate(7deg); opacity:.8; box-shadow:0 5px 12px rgba(22,125,120,.08);
+        }
+        .welcome-art:before {
+          content:"₹"; position:absolute; top:7px; left:9px; width:25px; height:25px;
+          display:grid; place-items:center; border-radius:8px; background:#dff2ef;
+          color:#167d78; font-size:1rem; font-weight:800;
+        }
+        .welcome-art:after {
+          content:""; position:absolute; left:10px; right:9px; bottom:11px; height:13px;
+          border-top:2px solid #b9dcd7; border-bottom:2px solid #b9dcd7;
+        }
+        .insight-icon {
+          display:grid; place-items:center; width:34px; height:34px; margin-bottom:.55rem;
+          border-radius:11px; background:#e7f5f3; color:#167d78; font-weight:800;
         }
         .comparison-label {
           color:#475569; font-size:.72rem; font-weight:750; letter-spacing:.08em;
@@ -324,6 +316,23 @@ def _apply_styles():
         .sidebar-note {
           color:var(--muted); font-size:.78rem; line-height:1.45;
           border-top:1px solid var(--line); padding-top:.7rem; margin-top:.7rem;
+        }
+        .notice {
+          display:flex; align-items:flex-start; gap:.7rem; border-radius:12px;
+          padding:.7rem .9rem; margin:.45rem 0; border:1px solid var(--line);
+          background:#fff; color:#243b53; font-size:.88rem;
+        }
+        .notice.warning { background:#fff8e8; border-color:#f1dfac; color:#684b0d; }
+        .notice.error { background:#fff0ef; border-color:#f2c7c3; color:#7e2e28; }
+        .notice.info { background:#eef6f8; border-color:#d5e7eb; color:#284b5b; }
+        .notice-icon {
+          display:grid; place-items:center; flex:0 0 1.35rem; height:1.35rem;
+          border-radius:50%; font-weight:800; background:rgba(20,38,61,.08);
+        }
+        .notice-detail { margin-top:.12rem; font-size:.82rem; opacity:.9; line-height:1.4; }
+        .insight-empty {
+          border:1px dashed #cbd8e4; border-radius:14px; padding:.9rem;
+          background:#fff; color:#526579; font-size:.86rem; line-height:1.45;
         }
         div[data-testid="stChatMessage"] {
           border:1px solid var(--line); border-radius:15px; padding:.6rem .8rem;
@@ -336,17 +345,60 @@ def _apply_styles():
           background:var(--paper); border:1px solid var(--line); border-radius:13px;
           padding:.65rem .8rem;
         }
-        div[data-testid="stMetricLabel"] { color:var(--muted); }
+        div[data-testid="stMetricLabel"],
+        [data-testid="stMetricLabel"],
+        [data-testid="stMetricLabel"] *,
+        [data-testid="stMetricLabel"] p { color:#536579 !important; }
+        div[data-testid="stMetricValue"],
+        div[data-testid="stMetricValue"] p,
+        div[data-testid="stMetricValue"] span {
+          color:#14263d !important;
+        }
+        [data-testid="stAlert"] p,
+        [data-testid="stAlert"] [data-testid="stMarkdownContainer"] {
+          color:#243b53 !important;
+        }
+        [data-testid="stChatInput"] [data-baseweb="textarea"] {
+          background:#ffffff !important;
+          border:1px solid #cbd8e4 !important;
+          border-radius:12px !important;
+        }
+        [data-testid="stChatInput"] > div,
+        [data-testid="stChatInput"] [data-baseweb="base-input"] {
+          background:#ffffff !important;
+        }
+        [data-testid="stChatInput"] [data-testid="stChatInputTextArea"] {
+          background:#ffffff !important;
+          color:#14263d !important;
+          caret-color:#167d78 !important;
+          -webkit-text-fill-color:#14263d !important;
+          border:0 !important;
+        }
+        [data-testid="stChatInput"] [data-testid="stChatInputTextArea"]::placeholder {
+          color:#64748b !important;
+          opacity:1 !important;
+        }
+        [data-testid="stChatInput"] [data-testid="stChatInputSubmitButton"] {
+          color:#ffffff !important;
+          background:#167d78 !important;
+        }
         div[data-testid="stTabs"] button { font-weight:650; }
+        div[data-testid="stTabs"] button p { color:#536579 !important; }
         div[data-testid="stTabs"] button[aria-selected="true"] {
           color:var(--teal); border-bottom-color:var(--teal);
         }
+        div[data-testid="stTabs"] button[aria-selected="true"] p { color:var(--teal) !important; }
         div[data-testid="stExpander"] {
           border:1px solid var(--line); border-radius:12px; background:var(--paper);
         }
+        div[data-testid="stExpander"] summary,
+        div[data-testid="stExpander"] summary span,
+        div[data-testid="stExpander"] summary p {
+          color:#243b53 !important;
+        }
         div[data-testid="stButton"] button {
           border-radius:10px; border-color:#cbd8e4; color:#243b53;
-          font-weight:600; min-height:2.55rem;
+          background:#ffffff; font-weight:600; min-height:2.55rem;
         }
         div[data-testid="stButton"] button[kind="primary"] {
           background:var(--teal); border-color:var(--teal); color:white;
@@ -372,7 +424,7 @@ def _hero(api_state: str, profile: str, grade: str, city: str, policy_version: s
             <div class="brand-mark">P</div>
             <div>
               <div class="hero-title">ParchiAi</div>
-              <div class="hero-subtitle">Employee reimbursement policy assistant</div>
+              <div class="hero-subtitle">Policy-grounded answers · citations included</div>
             </div>
           </div>
           <div class="hero-meta">
@@ -437,11 +489,8 @@ def _show_turn(item: dict, *, shadow: bool = False) -> None:
     latency_display = (
         f"{float(latency):,.0f} ms" if isinstance(latency, (int, float)) else "—"
     )
-    cost_col, time_col = st.columns(2)
-    with cost_col:
-        st.metric("This turn", total_display)
-    with time_col:
-        st.metric("Response time", latency_display)
+    st.metric("This turn", total_display)
+    st.caption(f"Response time · {latency_display}")
 
     costs = item.get("stage_costs") or []
     st.markdown(
@@ -546,13 +595,13 @@ def _headline_cards(summary: dict | None):
     saving_display = f"{saving:.1f}%" if pricing_reportable and isinstance(saving, (int, float)) else "TBD"
     a, b, c, d = st.columns(4)
     with a:
-        st.metric("Baseline · baseline_mid", baseline_cost)
+        st.metric("Baseline mid cost", baseline_cost)
     with b:
-        st.metric("Optimized", optimized_cost)
+        st.metric("Optimized cost", optimized_cost)
     with c:
-        st.metric("Measured reduction", saving_display)
+        st.metric("Savings", saving_display)
     with d:
-        st.metric("Optimized accuracy", accuracy_display)
+        st.metric("Accuracy", accuracy_display)
 
 
 st.set_page_config(
@@ -607,11 +656,23 @@ policy_version = str(settings.get("policy_version", "v1.0"))
 _hero(api_state, profile, grade, home_city, policy_version)
 
 if health and health.get("placeholder_pricing"):
-    st.warning(health.get("pricing_notice") or "PLACEHOLDER PRICING — NOT REPORTABLE")
+    _notice(
+        "warning",
+        health.get("pricing_notice") or "PLACEHOLDER PRICING — NOT REPORTABLE",
+        "Costs are TBD and must not be reported until approved list prices are configured.",
+    )
 if health and str(health.get("stages", "")).casefold() == "fake":
-    st.info("STAGES=fake · Test-only output. Do not use for product accuracy or cost claims.")
+    _notice(
+        "info",
+        "TEST MODE · STAGES=fake",
+        "Output is for interface checks only, not product accuracy or cost evidence.",
+    )
 if api_state == "Offline":
-    st.error("API is unavailable. Start the local services, then retry your question.")
+    _notice(
+        "error",
+        "API unavailable",
+        "Start the local services, then retry your question.",
+    )
 
 chat_tab, evidence_tab = st.tabs(["Chat", "Evidence"])
 
@@ -623,6 +684,7 @@ with chat_tab:
             st.markdown(
                 """
                 <div class="welcome-card">
+                  <div class="welcome-art" aria-hidden="true"></div>
                   <div class="welcome-title">Welcome to ParchiAi</div>
                   <div class="welcome-copy">
                     Ask about reimbursement limits, required approvals, or what to do next.
@@ -668,6 +730,8 @@ with chat_tab:
                 st.session_state.chat_messages.append(
                     {"role": "assistant", "content": payload["answer"], "turn": payload}
                 )
+                with st.chat_message("assistant"):
+                    _show_turn(payload)
                 if compare:
                     try:
                         st.session_state.shadow_turn = _request(
@@ -681,7 +745,6 @@ with chat_tab:
                         )
                     except Exception:
                         st.session_state.shadow_turn = {"error": "unavailable"}
-                st.rerun()
             except Exception:
                 st.error("Couldn’t complete this turn. Check the API connection and try again.")
 
@@ -698,7 +761,6 @@ with chat_tab:
                 )
             except Exception:
                 st.session_state.shadow_turn = {"error": "unavailable"}
-            st.rerun()
 
     with insight_col:
         st.markdown('<div class="section-heading">Turn insights</div>', unsafe_allow_html=True)
@@ -719,7 +781,12 @@ with chat_tab:
             else:
                 st.caption("Turn-level costs and citations are shown with each answer.")
         else:
-            st.info("Your latest turn’s cost, route, and cache status will appear here.")
+            st.markdown(
+                '<div class="insight-empty"><div class="insight-icon" aria-hidden="true">P</div>'
+                'Your latest turn’s cost, route, and cache status '
+                'will appear here.</div>',
+                unsafe_allow_html=True,
+            )
         st.markdown(
             '<div class="sidebar-note">Shadow comparisons are read-only and excluded from '
             'the saved conversation total.</div>',
@@ -772,7 +839,8 @@ with evidence_tab:
     with headline_panel:
         st.markdown("#### Cost report")
         if report_path.exists():
-            st.markdown(report_path.read_text(encoding="utf-8"))
+            with st.expander("View full cost report", expanded=False):
+                st.markdown(report_path.read_text(encoding="utf-8"))
         else:
             st.info("No `out/cost_report.md` yet · headline savings remain TBD.")
 
