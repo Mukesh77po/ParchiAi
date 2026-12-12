@@ -32,6 +32,26 @@ def test_modified_eval_is_rejected_unless_override_is_explicit(tmp_path):
     assert not matches
 
 
+def test_held_out_test_split_requires_final_flag(tmp_path):
+    with pytest.raises(ValueError, match="requires --final"):
+        run_eval.evaluate(
+            profile="optimized",
+            split="test",
+            eval_path=tmp_path / "questions_v2.jsonl",
+            frozen_path=tmp_path / "FROZEN_v2.sha256",
+        )
+
+
+def test_test_split_log_records_once_per_profile(tmp_path):
+    log_path = tmp_path / "test_split_runs.log"
+    assert run_eval._append_test_run(log_path, "optimized") == 1
+    entry = json.loads(log_path.read_text(encoding="utf-8").strip())
+    assert set(entry) == {"timestamp", "profile", "git_sha", "flag"}
+    assert entry["flag"] == "--final"
+    with pytest.raises(ValueError, match="already used"):
+        run_eval._append_test_run(log_path, "optimized")
+
+
 def test_missing_freeze_refuses_by_default(tmp_path):
     questions = tmp_path / "questions.jsonl"
     questions.write_text('{"id":"Q"}\n', encoding="utf-8")
@@ -123,6 +143,10 @@ def test_limited_fakellm_run_writes_only_nonreportable_evidence(
     assert report["aggregate"]["count"] == 1
     assert report["pricing_reportable"] is False
     assert report["items"][0]["total_cost_inr"] is None
+    assert "retrieved_ids" in report["items"][0]["trace"]
+    assert "reranked_ids" in report["items"][0]["trace"]
+    assert "verify_outcome" in report["items"][0]["trace"]
+    assert report["items"][0]["trace"]["final_answer"] == report["items"][0]["answer"]
     assert (tmp_path / "out" / "eval_optimized.json").exists()
     assert (tmp_path / "out" / "eval_summary.json").exists()
     assert (tmp_path / "out" / "eval_answers.jsonl").exists()

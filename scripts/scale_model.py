@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ParchiAi.config import PRICING_PATH, load_pricing
+from ParchiAi.stats import bootstrap_mean_interval
 from ParchiAi.types import fmt_money
 
 DEFAULT_LEDGER = ROOT / "out" / "ledger.sqlite"
@@ -140,6 +141,7 @@ def build_scale_model(
         if not qph:
             qph = throughput.get("baseline", 0.0) if name == "baseline" else throughput.get("optimized", 0.0)
         rows = []
+        product_samples = profile_costs.get(source_profile or "", [])
         for volume in VOLUMES:
             if (
                 not reportable
@@ -158,6 +160,8 @@ def build_scale_model(
                     "monthly_cost_inr": "TBD",
                     "cost_per_conversation_usd": "TBD",
                     "cost_per_conversation_inr": "TBD",
+                    "cost_per_conversation_usd_ci95": "TBD",
+                    "cost_per_conversation_inr_ci95": "TBD",
                 })
                 continue
             capacity_per_host = qph * hours_per_month * utilization
@@ -166,6 +170,14 @@ def build_scale_model(
             product_usd = float(product_cost["cost_usd"]) * volume
             monthly_usd = infrastructure_usd + product_usd
             monthly_inr = monthly_usd * float(fx)
+            per_conversation_usd_samples = [
+                row["cost_usd"] + infrastructure_usd / volume
+                for row in product_samples
+            ]
+            ci_usd = bootstrap_mean_interval(per_conversation_usd_samples)
+            ci_inr = bootstrap_mean_interval(
+                [value * float(fx) for value in per_conversation_usd_samples]
+            )
             rows.append({
                 "monthly_conversations": volume,
                 "employees_at_assumption": math.ceil(volume / conversations_per_employee),
@@ -178,6 +190,12 @@ def build_scale_model(
                 "monthly_cost_inr": monthly_inr,
                 "cost_per_conversation_usd": monthly_usd / volume,
                 "cost_per_conversation_inr": monthly_inr / volume,
+                "cost_per_conversation_usd_ci95": (
+                    {"low": ci_usd[0], "high": ci_usd[1]} if ci_usd else "TBD"
+                ),
+                "cost_per_conversation_inr_ci95": (
+                    {"low": ci_inr[0], "high": ci_inr[1]} if ci_inr else "TBD"
+                ),
             })
         scenarios[name] = {
             "source_profile": source_profile if product_cost is not None else "TBD",
@@ -253,6 +271,14 @@ def main(argv=None) -> int:
                 per_conversation = fmt_money(
                     row["cost_per_conversation_inr"], row["cost_per_conversation_usd"]
                 )
+                ci_inr = row.get("cost_per_conversation_inr_ci95")
+                ci_usd = row.get("cost_per_conversation_usd_ci95")
+                if isinstance(ci_inr, dict) and isinstance(ci_usd, dict):
+                    per_conversation += (
+                        f" (95% bootstrap CI "
+                        f"{fmt_money(ci_inr['low'], ci_usd['low'])}–"
+                        f"{fmt_money(ci_inr['high'], ci_usd['high'])})"
+                    )
                 monthly = fmt_money(row["monthly_cost_inr"], row["monthly_cost_usd"])
                 print(
                     f"  {row['monthly_conversations']:,}/month: "

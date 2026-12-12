@@ -1,0 +1,93 @@
+# TEMPLATE ONLY. Two reviewers must independently transcribe every value from
+# policy prose into gold_tables.A.yaml and gold_tables.B.yaml. Do not use parser,
+# pipeline output, or v1 expected answers as the source of values. For G-GEN-04,
+# transcribe a mapping with start_month, start_day, end_month, end_day, and
+# deadline_offset_days. Other mapping-valued facts must retain all policy fields.
+schema_version: 1
+status: template
+entries:
+  - {id: F-GEN-01, file: "01_general_principles.md", section: "1.1", keys: {rule: claim_deadline, expense_window: ordinary, unit: calendar_days}, value: TBD}
+  - {id: F-GEN-02, file: "01_general_principles.md", section: "1.1", keys: {rule: claim_deadline, expense_window: fiscal_year_end, unit: calendar_days}, value: TBD}
+  - {id: G-INDEX-GEN-01, file: "00_policy_index.md", section: "0.1", keys: {rule: claim_deadline, expense_window: ordinary, unit: calendar_days}, value: TBD}
+  - {id: G-INDEX-GEN-02, file: "00_policy_index.md", section: "0.1", keys: {rule: claim_deadline, expense_window: fiscal_year_end, unit: calendar_days}, value: TBD}
+  - {id: F-TRV-01, file: "02_travel.md", section: "2.1", keys: {rule: flight_class, grade: [L1, L2], unit: class}, value: TBD}
+  - {id: F-TRV-02, file: "02_travel.md", section: "2.1", keys: {rule: flight_class, grade: L3, unit: class}, value: TBD}
+  - {id: F-TRV-03, file: "02_travel.md", section: "2.1", keys: {rule: business_class_duration_threshold, grade: L4, unit: scheduled_hours}, value: TBD}
+  - {id: F-TRV-04, file: "02_travel.md", section: "2.1", keys: {rule: advance_booking_lead_time, unit: calendar_days}, value: TBD}
+  - {id: F-TRV-05, file: "02_travel.md", section: "2.1", keys: {rule: airport_transfer_cap, route: within_city, direction: one_way, unit: INR}, value: TBD}
+  - {id: F-TRV-06, file: "02_travel.md", section: "2.1", keys: {rule: airport_transfer_cap, route: intercity, direction: one_way, unit: INR}, value: TBD}
+  - {id: F-ACC-01, file: "03_accommodation.md", section: "3.2", keys: {rule: hotel_cap_per_night, city_tier: tier_1, grade: [L1, L2], unit: INR}, value: TBD}
+  - {id: F-ACC-02, file: "03_accommodation.md", section: "3.2", keys: {rule: hotel_cap_per_night, city_tier: tier_1, grade: L3, unit: INR}, value: TBD}
+  - {id: F-ACC-03, file: "03_accommodation.md", section: "3.2", keys: {rule: hotel_cap_per_night, city_tier: tier_1, grade: L4, unit: INR}, value: TBD}
+  - {id: F-ACC-04, file: "03_accommodation.md", section: "3.2", keys: {rule: hotel_cap_per_night, city_tier: tier_2, grade: L3, unit: INR}, value: TBD}
+  - {id: F-ACC-05, file: "03_accommodation.md", section: "3.2", keys: {rule: hotel_cap_per_night, city_tier: tier_3, grade: L4, unit: INR}, value: TBD}
+  - {id: F-ACC-06, file: "03_accommodation.md", section: "3.2", keys: {rule: weekend_accommodation, conditions: [airfare_reduced, manager_approval]}, value: TBD}
+  - {id: F-ACC-07, file: "03_accommodation.md", section: "3.2", keys: {rule: hotel_cap_per_night, city_tier: tier_2, grade: [L1, L2], unit: INR}, value: TBD}
+  - {id: F-ACC-08, file: "03_accommodation.md", section: "3.2", keys: {rule: hotel_cap_per_night, city_tier: tier_2, grade: L4, unit: INR}, value: TBD}
+  - {id: F-ACC-09, file: "03_accommodation.md", section: "3.2", keys: {rule: hotel_cap_per_night, city_tier: tier_3, grade: [L1, L2], unit: INR}, value: TBD}
+  - {id: F-ACC-10, file: "03_accommodation.md", section: "3.2", keys: {rule: hotel_cap_per_night, city_tier: tier_3, grade: L3, unit: INR}, value: TBD}
+  - {id: F-MEA-01, file: "04_meals.md", section: "4.1", keys: {rule: full_day_per_diem, city_tier: tier_1, grade: L3, unit: INR}, value: TBD}
+  - {id: F-MEA-02, file: "04_meals.md", section: "4.1", keys: {rule: client_meal_limit_per_external_attendee, unit: INR}, value: TBD}
+  - {id: F-MEA-03, file: "04_meals.md", section: "4.1", keys: {rule: alcohol_reimbursement, expense_type: alcohol}, value: TBD}
+  - {id: F-MEA-04, file: "04_meals.md", section: "4.1", keys: {rule: full_day_per_diem, city_tier: tier_3, grade: L2, unit: INR}, value: TBD}
+  - {id: F-MEA-05, file: "04_meals.md", section: "4.1", keys: {rule: full_day_per_diem, city_tier: tier_2, grade: L3, unit: INR}, value: TBD}
+  - {id: F-MEA-06, file: "04_meals.md", section: "4.1", keys: {rule: full_day_per_diem, city_tier: tier_1, grade: [L1, L2], unit: INR}, value: TBD}
+  - {id: F-MEA-07, file: "04_meals.md", section: "4.1", keys: {rule: full_day_per_diem, city_tier: tier_1, grade: L4, unit: INR}, value: TBD}
+  - {id: F-MEA-08, file: "04_meals.md", section: "4.1", keys: {rule: full_day_per_diem, city_tier: tier_2, grade: [L1, L2], unit: INR}, value: TBD}
+  - {id: F-MEA-09, file: "04_meals.md", section: "4.1", keys: {rule: full_day_per_diem, city_tier: tier_2, grade: L4, unit: INR}, value: TBD}
+  - {id: F-MEA-10, file: "04_meals.md", section: "4.1", keys: {rule: full_day_per_diem, city_tier: tier_3, grade: [L1, L2], unit: INR}, value: TBD}
+  - {id: F-MEA-11, file: "04_meals.md", section: "4.1", keys: {rule: full_day_per_diem, city_tier: tier_3, grade: L3, unit: INR}, value: TBD}
+  - {id: F-MEA-12, file: "04_meals.md", section: "4.1", keys: {rule: full_day_per_diem, city_tier: tier_3, grade: L4, unit: INR}, value: TBD}
+  - {id: F-MEA-13, file: "04_meals.md", section: "4.1", keys: {rule: client_meal_event_cap, unit: INR}, value: TBD}
+  - {id: F-CON-01, file: "05_local_conveyance.md", section: "5.1", keys: {rule: personal_two_wheeler_rate, purpose: client_site, unit: INR_per_km}, value: TBD}
+  - {id: F-CON-02, file: "05_local_conveyance.md", section: "5.1", keys: {rule: monthly_bike_reimbursement_cap, unit: INR}, value: TBD}
+  - {id: F-CON-03, file: "05_local_conveyance.md", section: "5.1", keys: {rule: monthly_bike_distance_cap, unit: km}, value: TBD}
+  - {id: F-MED-01, file: "06_medical.md", section: "6.1", keys: {rule: combined_opd_annual_cap, unit: INR_per_employee_per_financial_year}, value: TBD}
+  - {id: F-MED-02, file: "06_medical.md", section: "6.1", keys: {rule: overall_medical_annual_cap, unit: INR_per_employee_per_financial_year}, value: TBD}
+  - {id: F-MED-03, file: "06_medical.md", section: "6.1", keys: {rule: dental_annual_cap, unit: INR_per_employee_per_financial_year}, value: TBD}
+  - {id: F-MED-04, file: "06_medical.md", section: "6.1", keys: {rule: corrective_vision_annual_cap, unit: INR_per_employee_per_financial_year}, value: TBD}
+  - {id: F-LND-01, file: "07_learning_and_development.md", section: "7.1", keys: {rule: certification_annual_cap, grade: L3, unit: INR}, value: TBD}
+  - {id: F-LND-02, file: "07_learning_and_development.md", section: "7.1", keys: {rule: resignation_clawback_period, unit: months}, value: TBD}
+  - {id: F-LND-03, file: "07_learning_and_development.md", section: "7.1", keys: {rule: certification_annual_cap, grade: [L1, L2], unit: INR}, value: TBD}
+  - {id: F-LND-04, file: "07_learning_and_development.md", section: "7.1", keys: {rule: certification_annual_cap, grade: L4, unit: INR}, value: TBD}
+  - {id: F-RMT-01, file: "08_remote_work_allowance.md", section: "8.1", keys: {rule: monthly_internet_cap, unit: INR}, value: TBD}
+  - {id: F-RMT-02, file: "08_remote_work_allowance.md", section: "8.1", keys: {rule: one_time_furniture_cap, unit: INR}, value: TBD}
+  - {id: F-RMT-03, file: "08_remote_work_allowance.md", section: "8.1", keys: {rule: monthly_phone_plan_cap, unit: INR}, value: TBD}
+  - {id: F-REL-01, file: "09_relocation.md", section: "9.1", keys: {rule: relocation_cap, grade: L3, unit: INR}, value: TBD}
+  - {id: F-REL-02, file: "09_relocation.md", section: "9.1", keys: {rule: relocation_submission_deadline, unit: calendar_days}, value: TBD}
+  - {id: F-REL-03, file: "09_relocation.md", section: "9.1", keys: {rule: relocation_cap, grade: [L1, L2], unit: INR}, value: TBD}
+  - {id: F-REL-04, file: "09_relocation.md", section: "9.1", keys: {rule: relocation_cap, grade: L4, unit: INR}, value: TBD}
+  - {id: F-APR-01, file: "10_approval_matrix.md", section: "10.1", keys: {rule: manager_only_approval, comparator: at_or_below, unit: INR}, value: TBD}
+  - {id: F-APR-02, file: "10_approval_matrix.md", section: "10.1", keys: {rule: manager_and_hr_approval, range_start: inclusive, unit: INR}, value: TBD}
+  - {id: F-APR-03, file: "10_approval_matrix.md", section: "10.1", keys: {rule: department_head_approval, comparator: above, unit: INR}, value: TBD}
+  - {id: F-EXC-01, file: "11_exceptions.md", section: "11.1", keys: {rule: exception_request_cap, unit: requests_per_quarter}, value: TBD}
+  - {id: G-GEN-03, file: "01_general_principles.md", section: "1.1", keys: {rule: claim_correction_response_window, unit: business_days}, value: TBD}
+  - {id: G-GEN-04, file: "01_general_principles.md", section: "1.1", keys: {rule: financial_year_claim_window, unit: calendar_days}, value: TBD}
+  - {id: G-TRV-01, file: "02_travel.md", section: "2.1", keys: {rule: flight_class, grade: L4, duration: at_or_below_threshold, unit: class}, value: TBD}
+  - {id: G-MEA-01, file: "04_meals.md", section: "4.1", keys: {rule: partial_day_per_diem_fraction, unit: percent}, value: TBD}
+  - {id: G-MEA-02, file: "04_meals.md", section: "4.1", keys: {rule: maximum_tip_percent_of_pretax_bill, unit: percent}, value: TBD}
+  - {id: G-CON-01, file: "05_local_conveyance.md", section: "5.1", keys: {rule: road_journey_manager_approval_distance, unit: km, comparator: greater_than}, value: TBD}
+  - {id: G-LND-01, file: "07_learning_and_development.md", section: "7.1", keys: {rule: submit_after_completion, unit: days}, value: TBD}
+  - {id: G-LND-02, file: "07_learning_and_development.md", section: "7.1", keys: {rule: clawback_per_remaining_full_month, denominator: months, unit: fraction_per_month}, value: TBD}
+  - {id: G-RMT-04, file: "08_remote_work_allowance.md", section: "8.1", keys: {rule: ergonomic_furniture_item_count, eligible_items: [desk, desk chair], unit: items}, value: TBD}
+  - {id: G-RMT-05, file: "08_remote_work_allowance.md", section: "8.1", keys: {rule: ergonomic_allowance_uses_per_employee, unit: occurrences_during_employment}, value: TBD}
+  - {id: G-REL-03, file: "09_relocation.md", section: "9.1", keys: {rule: relocation_cap_occurrences, unit: per_eligible_employee}, value: TBD}
+  - {id: G-REL-01, file: "09_relocation.md", section: "9.1", keys: {rule: temporary_accommodation_limit, unit: nights}, value: TBD}
+  - {id: G-REL-02, file: "09_relocation.md", section: "9.1", keys: {rule: single_service_preapproval_threshold, unit: INR}, value: TBD}
+  - {id: G-APR-04, file: "10_approval_matrix.md", section: "10.1", keys: {rule: approver_decision_service_level, unit: business_days}, value: TBD}
+  - {id: G-APR-05, file: "10_approval_matrix.md", section: "10.1", keys: {rule: finance_compliance_service_level, unit: business_days}, value: TBD}
+  - {id: G-GAP-PET, file: "02_travel.md", section: "2.1", keys: {topic: pet_transport, status: policy_coverage}, value: TBD}
+  - {id: G-GAP-UNLISTED-CITY, file: "03_accommodation.md", section: "3.2", keys: {topic: destination_absent_from_city_tier_table, status: policy_treatment}, value: TBD}
+  - {id: G-GAP-TRAFFIC-FINE, file: "05_local_conveyance.md", section: "5.1", keys: {topic: traffic_fine, status: policy_coverage}, value: TBD}
+  - {id: G-CITY-01, file: "city_tiers.yaml", section: "tiers", keys: {city: Mumbai}, value: TBD}
+  - {id: G-CITY-02, file: "city_tiers.yaml", section: "tiers", keys: {city: Delhi}, value: TBD}
+  - {id: G-CITY-03, file: "city_tiers.yaml", section: "tiers", keys: {city: Bengaluru}, value: TBD}
+  - {id: G-CITY-04, file: "city_tiers.yaml", section: "tiers", keys: {city: Hyderabad}, value: TBD}
+  - {id: G-CITY-05, file: "city_tiers.yaml", section: "tiers", keys: {city: Chennai}, value: TBD}
+  - {id: G-CITY-06, file: "city_tiers.yaml", section: "tiers", keys: {city: Pune}, value: TBD}
+  - {id: G-CITY-07, file: "city_tiers.yaml", section: "tiers", keys: {city: Kolkata}, value: TBD}
+  - {id: G-CITY-08, file: "city_tiers.yaml", section: "tiers", keys: {city: Ahmedabad}, value: TBD}
+  - {id: G-CITY-09, file: "city_tiers.yaml", section: "tiers", keys: {city: Jaipur}, value: TBD}
+  - {id: G-CITY-10, file: "city_tiers.yaml", section: "tiers", keys: {city: Lucknow}, value: TBD}
+  - {id: G-CITY-11, file: "city_tiers.yaml", section: "tiers", keys: {city: Kochi}, value: TBD}
+  - {id: G-CITY-12, file: "city_tiers.yaml", section: "tiers", keys: {city: Indore}, value: TBD}

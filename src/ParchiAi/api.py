@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from ParchiAi import cache, memory
 from ParchiAi.config import PLACEHOLDER_NOTICE, ROOT, load_pricing
 from ParchiAi.ledger import DEFAULT_DB_PATH, SUMMARY_STAGE
+from ParchiAi.pii import RateLimitExceededError
 from ParchiAi.pipeline import run_turn
 from ParchiAi.types import fmt_money
 
@@ -24,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 class ChatRequest(BaseModel):
     session_id: str | None = None
-    message: str = Field(min_length=1, max_length=8000)
+    message: str = Field(min_length=1, max_length=1000)
     employee_id: str = "demo-employee"
     grade: str = "L3"
     home_city: str = "Bengaluru"
@@ -34,7 +35,7 @@ class ChatRequest(BaseModel):
 
 class ShadowRequest(BaseModel):
     session_id: str
-    message: str = Field(min_length=1, max_length=8000)
+    message: str = Field(min_length=1, max_length=1000)
     profile: str | None = None
     shadow_profile: str | None = None
 
@@ -128,6 +129,8 @@ def create_app() -> FastAPI:
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RateLimitExceededError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
         except Exception as exc:
             # The API remains available on a bad stage/provider call; the
             # pipeline normally converts these into grounded refusals.
@@ -159,6 +162,8 @@ def create_app() -> FastAPI:
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RateLimitExceededError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(
                 status_code=503, detail=f"Shadow turn failed: {type(exc).__name__}"

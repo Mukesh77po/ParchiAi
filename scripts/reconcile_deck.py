@@ -172,21 +172,85 @@ def _claim_status(measured, expected, *, tolerance: float = 0.0, minimum=False):
     return "CONFIRMED" if abs(measured - expected) <= tolerance else "DIVERGES"
 
 
+def _interval_claim_status(interval, expected, *, tolerance: float = 0.0, minimum=False):
+    if not isinstance(interval, dict):
+        return "TBD"
+    low, high = interval.get("low"), interval.get("high")
+    if not isinstance(low, (int, float)) or not isinstance(high, (int, float)):
+        return "TBD"
+    if minimum:
+        if low >= expected:
+            return "CONFIRMED"
+        if high < expected:
+            return "DIVERGES"
+        return "TBD (interval overlaps threshold)"
+    if low >= expected - tolerance and high <= expected + tolerance:
+        return "CONFIRMED"
+    if high < expected - tolerance or low > expected + tolerance:
+        return "DIVERGES"
+    return "TBD (interval overlaps tolerance boundary)"
+
+
+def _summary_profile(out_dir: Path, profile: str) -> dict[str, Any]:
+    path = out_dir / "eval_summary.json"
+    if not path.exists():
+        return {}
+    try:
+        return (json.loads(path.read_text(encoding="utf-8")).get("profiles") or {}).get(profile, {})
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _interval_cost_text(inr, usd, ci_inr, ci_usd) -> str:
+    if not isinstance(inr, (int, float)) or not isinstance(usd, (int, float)):
+        return "TBD"
+    if not isinstance(ci_inr, dict) or not isinstance(ci_usd, dict):
+        return "TBD (95% interval unavailable)"
+    return (
+        f"{fmt_money(inr, usd)} (95% bootstrap CI "
+        f"{fmt_money(ci_inr['low'], ci_usd['low'])}–"
+        f"{fmt_money(ci_inr['high'], ci_usd['high'])})"
+    )
+
+
+def _interval_percent_text(value, interval) -> str:
+    if not isinstance(value, (int, float)) or not isinstance(interval, dict):
+        return "TBD"
+    return f"{value:.1f}% (95% CI {interval['low'] * 100:.1f}–{interval['high'] * 100:.1f}%)"
+
+
+def _percent_interval(interval):
+    if not isinstance(interval, dict):
+        return None
+    return {
+        "low": float(interval["low"]) * 100,
+        "high": float(interval["high"]) * 100,
+    }
+
+
 def _replacement(name: str, measured: dict[str, Any], sentence: str) -> str:
     if name == "baseline_cost" and measured.get("inr") is not None:
-        return f"Baseline costs {fmt_money(measured['inr'], measured.get('usd'))} per five-turn conversation."
+        return f"Baseline mean evaluated-conversation cost is {_interval_cost_text(measured['inr'], measured.get('usd'), measured.get('ci_inr'), measured.get('ci_usd'))}."
     if name == "optimized_cost" and measured.get("inr") is not None:
-        return f"Optimized costs {fmt_money(measured['inr'], measured.get('usd'))} per five-turn conversation."
+        return f"Optimized mean evaluated-conversation cost is {_interval_cost_text(measured['inr'], measured.get('usd'), measured.get('ci_inr'), measured.get('ci_usd'))}."
     if name == "cost_savings" and measured.get("percent") is not None:
         return f"ParchiAi reduces cost per five-turn conversation by {measured['percent']:.1f}%."
     if name == "monthly_cost" and measured.get("inr") is not None:
         return f"At 10,000 conversations a month, baseline cost is {fmt_money(measured['inr'], measured.get('usd'))}."
     if name == "cache_hit_rate" and measured.get("percent") is not None:
-        return f"Semantic cache hit rate is {measured['percent']:.1f}% on measured paraphrase pairs."
+        return (
+            "Semantic cache hit rate is "
+            f"{_interval_percent_text(measured['percent'], measured.get('ci'))} "
+            "on measured paraphrase pairs."
+        )
     if name == "small_model_handle_rate" and measured.get("percent") is not None:
-        return f"The small model handles {measured['percent']:.1f}% of questions without escalation."
+        return (
+            "The small model handles "
+            f"{_interval_percent_text(measured['percent'], measured.get('ci'))} "
+            "of questions without escalation."
+        )
     if name == "optimized_accuracy" and measured.get("percent") is not None:
-        return f"Optimized answer accuracy is {measured['percent']:.1f}%."
+        return f"Optimized answer accuracy is {_interval_percent_text(measured['percent'], measured.get('ci'))}."
     if name == "evaluation_size" and measured.get("count") is not None:
         if not measured.get("frozen"):
             return (
@@ -207,47 +271,40 @@ def reconcile(
     pricing_reportable = not bool(pricing.get("_placeholder_pricing") or pricing.get("test_only"))
     artifacts = _read_json_artifacts(out_dir)
     issues: list[str] = []
+    baseline_summary = _summary_profile(out_dir, "baseline_mid")
+    optimized_summary = _summary_profile(out_dir, "optimized")
 
-    baseline_inr = _find_profile_metric(
-        artifacts, {"baseline_mid", "baseline"},
-        METRIC_ALIASES["baseline_cost_inr_per_conversation"],
-    )
-    baseline_usd = _find_profile_metric(
-        artifacts, {"baseline_mid", "baseline"},
-        METRIC_ALIASES["baseline_cost_usd_per_conversation"],
-    )
-    optimized_inr = _find_profile_metric(
-        artifacts, {"optimized"}, METRIC_ALIASES["optimized_cost_inr_per_conversation"]
-    )
-    optimized_usd = _find_profile_metric(
-        artifacts, {"optimized"}, METRIC_ALIASES["optimized_cost_usd_per_conversation"]
-    )
+    baseline_inr = baseline_summary.get("mean_cost_inr_per_conversation")
+    baseline_usd = baseline_summary.get("mean_cost_usd_per_conversation")
+    baseline_ci_inr = baseline_summary.get("mean_cost_inr_ci95")
+    baseline_ci_usd = baseline_summary.get("mean_cost_usd_ci95")
+    optimized_inr = optimized_summary.get("mean_cost_inr_per_conversation")
+    optimized_usd = optimized_summary.get("mean_cost_usd_per_conversation")
+    optimized_ci_inr = optimized_summary.get("mean_cost_inr_ci95")
+    optimized_ci_usd = optimized_summary.get("mean_cost_usd_ci95")
+    if not isinstance(baseline_ci_inr, dict) or not isinstance(baseline_ci_usd, dict):
+        baseline_inr = baseline_usd = None
+    if not isinstance(optimized_ci_inr, dict) or not isinstance(optimized_ci_usd, dict):
+        optimized_inr = optimized_usd = None
     if not pricing_reportable:
         baseline_inr = baseline_usd = optimized_inr = optimized_usd = None
 
+    # The legacy percentage is not reported unless a paired relative interval is
+    # available. The paired absolute delta is in eval_summary; do not reconstruct
+    # a baseline comparison from independent profile means.
     savings = None
-    if baseline_inr and optimized_inr is not None and baseline_inr > 0:
-        savings = (baseline_inr - optimized_inr) / baseline_inr * 100
-    if savings is None:
-        savings = _find_profile_metric(artifacts, {"optimized"}, METRIC_ALIASES["savings_percent"])
-        if savings is not None and 0 <= savings <= 1:
-            savings *= 100
 
-    cache_rate = _find_profile_metric(
-        artifacts, {"optimized"}, METRIC_ALIASES["paraphrase_cache_hit_rate_percent"]
+    cache_rate = optimized_summary.get("cache_hit_rate_paraphrase_percent")
+    cache_ci = optimized_summary.get("cache_hit_rate_paraphrase_ci95")
+    small_rate = optimized_summary.get("small_model_handle_rate_percent")
+    small_ci = optimized_summary.get("small_model_handle_rate_ci95")
+    accuracy = (
+        optimized_summary.get("accuracy") * 100
+        if isinstance(optimized_summary.get("accuracy"), (int, float)) else None
     )
-    if cache_rate is not None and 0 <= cache_rate <= 1:
-        cache_rate *= 100
-    small_rate = _find_profile_metric(
-        artifacts, {"optimized"}, METRIC_ALIASES["small_model_handle_rate_percent"]
-    )
-    if small_rate is not None and 0 <= small_rate <= 1:
-        small_rate *= 100
-    accuracy = _find_profile_metric(
-        artifacts, {"optimized"}, METRIC_ALIASES["optimized_accuracy_percent"]
-    )
-    if accuracy is not None and 0 <= accuracy <= 1:
-        accuracy *= 100
+    accuracy_ci = optimized_summary.get("accuracy_ci95")
+    if not isinstance(accuracy_ci, dict):
+        accuracy = None
 
     eval_path = ROOT / "data" / "eval" / "questions.jsonl"
     question_count = None
@@ -260,13 +317,19 @@ def reconcile(
         monthly_inr = monthly_usd = None
 
     observed = {
-        "baseline_cost": {"inr": baseline_inr, "usd": baseline_usd},
-        "optimized_cost": {"inr": optimized_inr, "usd": optimized_usd},
+        "baseline_cost": {
+            "inr": baseline_inr, "usd": baseline_usd,
+            "ci_inr": baseline_ci_inr, "ci_usd": baseline_ci_usd,
+        },
+        "optimized_cost": {
+            "inr": optimized_inr, "usd": optimized_usd,
+            "ci_inr": optimized_ci_inr, "ci_usd": optimized_ci_usd,
+        },
         "cost_savings": {"percent": savings},
         "monthly_cost": {"inr": monthly_inr, "usd": monthly_usd},
-        "cache_hit_rate": {"percent": cache_rate},
-        "small_model_handle_rate": {"percent": small_rate},
-        "optimized_accuracy": {"percent": accuracy},
+        "cache_hit_rate": {"percent": cache_rate, "ci": _percent_interval(cache_ci)},
+        "small_model_handle_rate": {"percent": small_rate, "ci": _percent_interval(small_ci)},
+        "optimized_accuracy": {"percent": accuracy, "ci": _percent_interval(accuracy_ci)},
         "evaluation_size": {"count": question_count, "frozen": eval_frozen},
     }
 
@@ -285,23 +348,49 @@ def reconcile(
             expected = {"inr": claim.get("expected_inr"), "usd": claim.get("expected_usd")}
             actual = measured.get("inr")
             tolerance = 0.01
-            status = _claim_status(actual, expected["inr"], tolerance=tolerance)
+            if name == "monthly_cost":
+                status = _claim_status(actual, expected["inr"], tolerance=tolerance)
+            else:
+                status = _interval_claim_status(
+                    measured.get("ci_inr"), expected["inr"], tolerance=tolerance
+                )
             expected_text = fmt_money(expected["inr"], expected["usd"])
             actual_text = (
-                fmt_money(actual, measured.get("usd")) if actual is not None else "TBD"
+                _interval_cost_text(
+                    actual, measured.get("usd"),
+                    measured.get("ci_inr"), measured.get("ci_usd"),
+                )
+                if actual is not None and name != "monthly_cost"
+                else (
+                    fmt_money(actual, measured.get("usd"))
+                    if actual is not None else "TBD"
+                )
             )
         elif name in {"cost_savings", "cache_hit_rate", "small_model_handle_rate"}:
             expected_value = float(claim["expected_percent"])
             actual = measured.get("percent")
-            status = _claim_status(actual, expected_value, tolerance=0.1)
+            if name == "cost_savings":
+                status = "TBD (paired relative confidence interval unavailable)"
+            else:
+                status = _interval_claim_status(
+                    measured.get("ci"), expected_value, tolerance=0.1
+                )
             expected_text = f"{expected_value:.1f}%"
-            actual_text = f"{actual:.1f}%" if actual is not None else "TBD"
+            actual_text = (
+                _interval_percent_text(actual, measured.get("ci"))
+                if actual is not None else "TBD"
+            )
         elif name == "optimized_accuracy":
             expected_value = float(claim["minimum_percent"])
             actual = measured.get("percent")
-            status = _claim_status(actual, expected_value, minimum=True)
+            status = _interval_claim_status(
+                measured.get("ci"), expected_value, minimum=True
+            )
             expected_text = f"at least {expected_value:.1f}%"
-            actual_text = f"{actual:.1f}%" if actual is not None else "TBD"
+            actual_text = (
+                _interval_percent_text(actual, measured.get("ci"))
+                if actual is not None else "TBD"
+            )
         elif name == "evaluation_size":
             expected_value = int(claim["expected_count"])
             actual = measured.get("count")
@@ -325,11 +414,11 @@ def reconcile(
             f"- Expected: {expected_text}",
             f"- Measured: {actual_text}",
         ])
-        if status == "DIVERGES":
+        if status.startswith("DIVERGES"):
             replacement = _replacement(name, measured, sentence)
             lines.append(f"- Exact replacement sentence: {replacement}")
             issues.append(name)
-        elif status == "TBD":
+        elif status.startswith("TBD"):
             lines.append(f"- Exact sentence remains unverified: {sentence}")
         else:
             lines.append("- No sentence change required.")

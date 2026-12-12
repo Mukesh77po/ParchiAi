@@ -86,6 +86,7 @@ def resolve_profile(
     requested = set(disable or ())
     requested.update(part.strip() for part in env_switches.split(",") if part.strip())
     aliases = {
+        "tier0": "no_tier0",
         "cache": "no_cache",
         "rerank": "no_rerank",
         "router": "no_router",
@@ -96,7 +97,10 @@ def resolve_profile(
     for switch in requested:
         name = aliases.get(switch, switch)
         if name not in ablations:
-            raise ValueError(f"Unknown disable switch {switch!r}; use cache, rerank, router, compression, or history")
+            raise ValueError(
+                f"Unknown disable switch {switch!r}; use tier0, cache, rerank, "
+                "router, compression, or history"
+            )
         resolved.update(ablations[name])
     resolved["_profile_name"] = profile
     resolved["_disabled"] = sorted(requested)

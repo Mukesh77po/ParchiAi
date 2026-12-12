@@ -1,10 +1,13 @@
-.PHONY: setup test build-index integrate-1 integrate-2 integrate-3 measure record scale-model reconcile-deck definition-of-done
+.PHONY: setup test security-check build-index integrate-1 integrate-2 integrate-3 measure record scale-model reconcile-deck definition-of-done check-pricing llm-smoke
 
 setup:
 	python -m pip install -r requirements.txt
 
 test:
 	python -m pytest -q
+
+security-check:
+	python scripts/security_check.py
 
 build-index:
 	python scripts/build_index.py
@@ -27,3 +30,9 @@ reconcile-deck:
 
 definition-of-done:
 	python scripts/definition_of_done.py
+
+check-pricing:
+	python scripts/check_pricing.py
+
+llm-smoke:
+	python scripts/llm_smoke.py $(SMOKE_ARGS)

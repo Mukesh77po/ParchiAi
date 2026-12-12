@@ -43,6 +43,7 @@ def test_profile_fidelity_and_ablation_resolution(monkeypatch):
         "model", "escalation_model", "rerank", "rerank_keep", "cache",
         "cache_similarity", "cache_single_turn_only", "history", "history_window",
         "summary_tokens", "compression", "compression_tokens", "router", "max_output",
+        "tier0",
     }
     ignored = {"_profile_name", "_disabled"}
     differences = {

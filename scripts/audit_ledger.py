@@ -80,6 +80,12 @@ def audit(db_path: Path, pricing_path: Path, *, strict_stages: bool = True) -> t
         columns = {
             row["name"] for row in connection.execute("PRAGMA table_info(ledger)")
         }
+        if "route" not in columns:
+            # Backward-compatible schema addition for pre-Tier-0 ledgers.
+            connection.execute(
+                "ALTER TABLE ledger ADD COLUMN route TEXT NOT NULL DEFAULT 'llm'"
+            )
+            columns.add("route")
         missing_columns = set(LEDGER_COLUMNS) - columns
         if missing_columns:
             raise ValueError(f"ledger schema is missing frozen columns: {sorted(missing_columns)}")

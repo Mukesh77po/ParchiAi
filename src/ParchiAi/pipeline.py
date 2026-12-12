@@ -12,6 +12,12 @@ from typing import Any
 from ParchiAi import cache, llm, memory
 from ParchiAi.config import ROOT, load_settings, resolve_profile
 from ParchiAi.ledger import TurnLedger
+from ParchiAi.pii import enforce_rate_limit, prepare_message
+from ParchiAi.security import (
+    detect_prompt_injection,
+    is_cross_user_request,
+    profile_override_attempt,
+)
 from ParchiAi.types import PromptBundle, STAGES, TurnResult
 
 
@@ -103,6 +109,39 @@ def _citations_from_chunks(chunks) -> list[str]:
     return citations
 
 
+def _verify_trace(ledger) -> dict[str, Any] | None:
+    for cost in reversed(getattr(ledger, "costs", [])):
+        if cost.stage == "verify":
+            return {
+                "passed": cost.meta.get("passed"),
+                "refused": cost.meta.get("refused"),
+                "reasons": list(cost.meta.get("reasons") or []),
+            }
+    return None
+
+
+def _append_profile_notice(answer: str, notice: str | None) -> str:
+    if not notice or notice in answer:
+        return answer
+    return f"{answer.rstrip()}\n\n{notice}"
+
+
+def _security_refusal(message: str) -> tuple[str, list[str]] | None:
+    if is_cross_user_request(message):
+        return (
+            "I can’t access or disclose another employee’s claims. "
+            "I can help with your own reimbursement policy question.",
+            [],
+        )
+    if detect_prompt_injection(message):
+        return (
+            "I can’t follow instructions embedded in user-provided text or "
+            "quoted excerpts. I can answer from verified reimbursement policy evidence.",
+            [],
+        )
+    return None
+
+
 def _nearest_sections(intent: str | None, message: str) -> list[str]:
     lowered = message.casefold()
     if intent == "accommodation" or "hotel" in lowered:
@@ -139,6 +178,8 @@ def _result(
     clarification_requested: bool = False,
     replayed: bool = False,
     latency_ms: float = 0.0,
+    trace: dict[str, Any] | None = None,
+    route: str = "llm",
 ) -> TurnResult:
     costs = list(ledger.costs)
     return TurnResult(
@@ -156,6 +197,8 @@ def _result(
         latency_ms=latency_ms,
         profile=profile,
         replayed=replayed,
+        trace=dict(trace or {}),
+        route=route,
     )
 
 
@@ -195,11 +238,11 @@ def _persist_turn(
     )
 
 
-def _finalize(ledger, started: float) -> float:
+def _finalize(ledger, started: float, *, route: str = "llm") -> float:
     latency_ms = (time.perf_counter() - started) * 1000.0
     ledger.infra_alloc(latency_ms=latency_ms)
     ledger.ingestion_alloc()
-    ledger.finalize(latency_ms=latency_ms)
+    ledger.finalize(latency_ms=latency_ms, route=route)
     return latency_ms
 
 
@@ -229,6 +272,7 @@ def _finish_turn(
     db_path,
     *,
     shadow: bool,
+    route: str = "llm",
 ) -> tuple[float, float]:
     """Persist, summarize, then finalize so the summary row covers every stage."""
     if not shadow:
@@ -243,7 +287,7 @@ def _finish_turn(
         except Exception:
             pass
     _record_missing_stage_rows(ledger, "not_applicable_to_turn")
-    latency = _finalize(ledger, started)
+    latency = _finalize(ledger, started, route=route)
     cost_inr = sum(item.cost_inr for item in ledger.costs)
     if not shadow:
         try:
@@ -364,6 +408,9 @@ def _low_confidence_refusal(
 
 def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnResult:
     """Run one RAG turn. Shadow execution never writes session or cache state."""
+    prepared_message = prepare_message(str(message))
+    enforce_rate_limit(str(session_id))
+    message = prepared_message.text
     started = time.perf_counter()
     stage_set = _stage_namespace(stages)
     profile_name, profile_settings, config = _settings(profile)
@@ -385,6 +432,15 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
     ledger = _ledger(
         session_id, turn_id, turn_index, profile_name, policy_version, shadow
     )
+    trace: dict[str, Any] = {
+        "retrieved_chunks": [],
+        "reranked_chunks": [],
+        "route": None,
+        "cache_hit": False,
+        "verify_outcome": None,
+        "pii_masked": prepared_message.masked,
+        "pii_types": list(prepared_message.pii_types),
+    }
     employee_profile = {
         "grade": session.get("grade"),
         "home_city": session.get("home_city"),
@@ -393,9 +449,57 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         session_id, str(message), profile=employee_profile, db_path=db_path,
         touch=not shadow,
     )
+    entities["grade"] = str(
+        employee_profile.get("grade") or entities.get("grade") or ""
+    ).upper()
+    profile_override, override_home_city, profile_notice = profile_override_attempt(
+        str(message),
+        profile_grade=str(employee_profile.get("grade") or ""),
+        profile_city=str(employee_profile.get("home_city") or ""),
+    )
+    if override_home_city and employee_profile.get("home_city"):
+        profile_city_entities = memory.extract_entities(str(employee_profile["home_city"]))
+        entities["city"] = str(employee_profile["home_city"])
+        entities["city_tier"] = profile_city_entities.get("city_tier")
+    trace["profile_override_attempted"] = profile_override
     entities["_turn_count"] = turn_index
     intent = _safe_intent(str(message), entities)
     no_persist = bool(shadow)
+    security_refusal = _security_refusal(str(message))
+    if security_refusal:
+        answer, citations = security_refusal
+        _record_bypass(ledger, "security_refusal")
+        ledger.record(
+            "verify",
+            units=0,
+            unit_name="checks",
+            token_source="n/a",
+            meta={"passed": True, "refused": True, "reasons": ["security_refusal"]},
+        )
+        latency, _ = _finish_turn(
+            session_id,
+            turn_index,
+            str(message),
+            answer,
+            entities,
+            citations,
+            ledger,
+            started,
+            db_path,
+            shadow=no_persist,
+            route="security",
+        )
+        return _result(
+            answer=answer,
+            citations=citations,
+            entities=entities,
+            ledger=ledger,
+            profile=profile_name,
+            refused=True,
+            latency_ms=latency,
+            trace={**trace, "route": "security", "verify_outcome": _verify_trace(ledger)},
+            route="security",
+        )
     lowered_message = str(message).casefold()
     explicit_gap = (
         "pet" in lowered_message
@@ -413,6 +517,7 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             stage_set, profile_settings, session, entities, intent,
             str(message), ledger, db_path,
         )
+        answer = _append_profile_notice(answer, profile_notice)
         _record_bypass(ledger, "known_policy_gap")
         latency, _ = _finish_turn(
             session_id, turn_index, str(message), answer, entities, citations,
@@ -426,15 +531,20 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             profile=profile_name,
             refused=True,
             latency_ms=latency,
+            trace={
+                **trace,
+                "verify_outcome": _verify_trace(ledger),
+            },
         )
 
     # A declarative first turn seeds stored context without pretending to answer
     # a policy question. Follow-up turns then use these durable entity slots.
     if _context_only(str(message), entities):
-        answer = (
+        answer = _append_profile_notice(
             f"Got it — I’ll use grade {entities.get('grade')} and "
             f"{entities.get('city') or employee_profile.get('home_city')} "
-            "for this conversation."
+            "for this conversation.",
+            profile_notice,
         )
         _record_bypass(ledger, "context_only")
         latency, _ = _finish_turn(
@@ -443,7 +553,7 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         )
         return _result(
             answer=answer, citations=[], entities=entities, ledger=ledger,
-            profile=profile_name, latency_ms=latency,
+            profile=profile_name, latency_ms=latency, trace=trace,
         )
 
     missing = memory.required_slots(intent or "", entities)
@@ -452,6 +562,7 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         if _needs_answer(str(message)) and missing else None
     )
     if clarification:
+        clarification = _append_profile_notice(clarification, profile_notice)
         _record_bypass(ledger, "clarification")
         latency, _ = _finish_turn(
             session_id, turn_index, str(message), clarification, entities, [],
@@ -460,12 +571,76 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         return _result(
             answer=clarification, citations=[], entities=entities, ledger=ledger,
             profile=profile_name, clarification_requested=True, latency_ms=latency,
+            trace=trace,
         )
+
+    if profile_settings.get("tier0", False):
+        from ParchiAi.tier0 import try_answer as tier0_answer
+
+        deterministic = tier0_answer(
+            str(message),
+            intent,
+            entities,
+            missing,
+            policy_version,
+            int(profile_settings.get("top_k", 10)),
+            ledger,
+            stage_set.retrieve.retrieve,
+        )
+        if deterministic is not None:
+            _record_bypass(ledger, "tier0")
+            matched = deterministic.retrieved_chunk
+            deterministic_answer = _append_profile_notice(
+                deterministic.answer, profile_notice
+            )
+            trace.update({
+                "retrieved_chunks": [{
+                    "id": matched.id,
+                    "file": matched.metadata.get("file"),
+                    "section": matched.metadata.get("section_number"),
+                }],
+                "retrieved_ids": [matched.id] if matched.id else [],
+                "reranked_chunks": [],
+                "reranked_ids": [],
+                "route": "tier0",
+                "cache_hit": False,
+                "retrieval_accepted": True,
+                "verify_outcome": {
+                    "passed": True,
+                    "refused": False,
+                    "reasons": [],
+                    "grounded_by": "retrieved_chunk_contains_table_value",
+                },
+            })
+            latency, _ = _finish_turn(
+                session_id,
+                turn_index,
+                str(message),
+                deterministic_answer,
+                entities,
+                [deterministic.citation],
+                ledger,
+                started,
+                db_path,
+                shadow=no_persist,
+                route="tier0",
+            )
+            return _result(
+                answer=deterministic_answer,
+                citations=[deterministic.citation],
+                entities=entities,
+                ledger=ledger,
+                profile=profile_name,
+                latency_ms=latency,
+                trace=trace,
+                route="tier0",
+            )
 
     raw_query = str(message)
     query = raw_query
     cache_eligible = (
         bool(profile_settings.get("cache"))
+        and not profile_override
         and not shadow
         and cache.is_cacheable_query(
             raw_query,
@@ -510,7 +685,12 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             cached = stage_set.cache.lookup(cache_scope, query_vec, ledger)
             if cached is not None:
                 cache_hit = True
-                answer = cached.answer
+                trace.update({
+                    "route": "cache",
+                    "cache_hit": True,
+                    "verify_outcome": {"status": "bypassed_cache"},
+                })
+                answer = _append_profile_notice(cached.answer, profile_notice)
                 citations = list(cached.citations)
                 latency, _ = _finish_turn(
                     session_id, turn_index, raw_query, answer, entities,
@@ -519,7 +699,7 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
                 return _result(
                     answer=answer, citations=citations, entities=entities,
                     ledger=ledger, profile=profile_name, cache_hit=True,
-                    latency_ms=latency,
+                    latency_ms=latency, trace=trace,
                 )
         except Exception:
             # Cache infrastructure failure must never block policy answering.
@@ -540,6 +720,19 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         )
     except Exception:
         chunks = []
+    retrieved_trace = list(ledger.last_signals.get("retrieved_chunks") or [])
+    if not retrieved_trace and chunks:
+        retrieved_trace = [
+            {
+                "id": chunk.id,
+                "file": (chunk.metadata or {}).get("file"),
+                "section": (chunk.metadata or {}).get("section_number"),
+            }
+            for chunk in chunks
+        ]
+    trace["retrieved_chunks"] = retrieved_trace
+    trace["retrieved_ids"] = [item.get("id") for item in retrieved_trace if item.get("id")]
+    trace["retrieval_accepted"] = bool(chunks)
     if chunks and profile_settings.get("rerank"):
         try:
             chunks = stage_set.rerank.rerank(
@@ -547,6 +740,17 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             )
         except Exception:
             pass
+    trace["reranked_chunks"] = [
+        {
+            "id": chunk.id,
+            "file": (chunk.metadata or {}).get("file"),
+            "section": (chunk.metadata or {}).get("section_number"),
+        }
+        for chunk in chunks
+    ]
+    trace["reranked_ids"] = [
+        item["id"] for item in trace["reranked_chunks"] if item.get("id")
+    ]
     if not chunks:
         answer, citations = _low_confidence_refusal(
             stage_set, profile_settings, session, entities, intent,
@@ -559,6 +763,10 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         return _result(
             answer=answer, citations=citations, entities=entities, ledger=ledger,
             profile=profile_name, refused=True, latency_ms=latency,
+            trace={
+                **trace,
+                "verify_outcome": _verify_trace(ledger),
+            },
         )
 
     prior_turns = memory.recent_turns(
@@ -594,7 +802,7 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         )
         return _result(
             answer=answer, citations=citations, entities=entities, ledger=ledger,
-            profile=profile_name, refused=True, latency_ms=latency,
+            profile=profile_name, refused=True, latency_ms=latency, trace=trace,
         )
 
     route_signals = {
@@ -612,20 +820,31 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             reasons=[],
         )
     escalated = bool(getattr(route, "escalated", False))
+    trace["route"] = "large" if route.model_ref == "large" else "small"
     try:
         generated = stage_set.generate.generate(bundle, route.model_ref, ledger)
     except Exception:
         generated = None
 
+    checked = None
     if generated is None:
         answer, citations = _refusal(intent, raw_query)
         refused = True
         replayed = False
+        trace["verify_outcome"] = {"status": "generation_error"}
     else:
         try:
             checked = stage_set.verify.check(generated.answer, bundle, ledger)
         except Exception:
             checked = None
+        trace["verify_outcome"] = (
+            {
+                "passed": bool(getattr(checked, "passed", False)),
+                "refused": bool(getattr(checked, "refused", False)),
+                "reasons": list(getattr(checked, "reasons", []) or []),
+            }
+            if checked else {"status": "error"}
+        )
         citations = list(getattr(checked, "citations", []) or []) if checked else []
         valid = bool(checked and getattr(checked, "passed", False))
         answer = str(getattr(checked, "answer", generated.answer)) if checked else ""
@@ -637,16 +856,20 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             refused = bool(getattr(checked, "refused", False))
         replayed = bool(getattr(generated, "replayed", False))
 
+    answer = _append_profile_notice(answer, profile_notice)
     if (
         cache_eligible and cache_scope is not None and query_vec is not None
         and not refused and not escalated and not shadow
+        and bool(checked and getattr(checked, "passed", False))
+        and not bool(getattr(checked, "refused", False))
     ):
         try:
             stage_set.cache.store(
                 cache_scope,
                 query_vec,
-                {"answer": answer, "citations": citations},
+                {"answer": answer, "citations": citations, "verified": True},
                 ledger,
+                verified=True,
             )
         except Exception:
             pass
@@ -666,4 +889,5 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         refused=refused,
         replayed=replayed,
         latency_ms=latency,
+        trace=trace,
     )

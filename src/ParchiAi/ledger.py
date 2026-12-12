@@ -15,7 +15,7 @@ LEDGER_COLUMNS = (
     "id", "session_id", "turn_id", "turn_index", "stage", "model",
     "input_tokens", "output_tokens", "units", "unit_name", "unit_price_usd",
     "cost_usd", "cost_inr", "latency_ms", "cache_hit", "escalated",
-    "token_source", "shadow", "profile", "policy_version", "created_at",
+    "token_source", "shadow", "profile", "policy_version", "created_at", "route",
 )
 DEFAULT_DB_PATH = ROOT / "out" / "ledger.sqlite"
 SUMMARY_STAGE = "turn_summary"
@@ -83,10 +83,18 @@ class TurnLedger:
             shadow INTEGER NOT NULL,
             profile TEXT NOT NULL,
             policy_version TEXT NOT NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            route TEXT NOT NULL DEFAULT 'llm'
         """
         with self._connect() as connection:
             connection.execute(f"CREATE TABLE IF NOT EXISTS ledger ({columns_sql})")
+            existing_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(ledger)")
+            }
+            if "route" not in existing_columns:
+                connection.execute(
+                    "ALTER TABLE ledger ADD COLUMN route TEXT NOT NULL DEFAULT 'llm'"
+                )
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_ledger_turn "
                 "ON ledger(session_id, turn_id, shadow)"
@@ -131,6 +139,7 @@ class TurnLedger:
         units: float,
         unit_name: str,
         unit_price_usd: float | None,
+        cached_input_tokens: int = 0,
     ) -> tuple[float, float]:
         if unit_price_usd is not None:
             price = float(unit_price_usd)
@@ -178,7 +187,21 @@ class TurnLedger:
             if self._allow_unpriced_placeholder():
                 return 0.0, 0.0
             raise PricingUnavailableError(f"Token prices for model {model_key!r} are TBD")
-        total = (input_tokens * float(input_rate) + output_tokens * float(output_rate)) / 1_000_000
+        cached_input_tokens = int(cached_input_tokens or 0)
+        if cached_input_tokens < 0 or cached_input_tokens > input_tokens:
+            raise ValueError("cached_input_tokens must be between zero and input_tokens")
+        cached_rate = model_pricing.get("cached_input_per_1m_tokens_usd")
+        if cached_input_tokens and not isinstance(cached_rate, (int, float)):
+            if self._allow_unpriced_placeholder():
+                return 0.0, 0.0
+            raise PricingUnavailableError(
+                f"Cached-input token price for model {model_key!r} is TBD"
+            )
+        billed_input = (
+            (input_tokens - cached_input_tokens) * float(input_rate)
+            + cached_input_tokens * float(cached_rate or input_rate)
+        )
+        total = (billed_input + output_tokens * float(output_rate)) / 1_000_000
         token_units = input_tokens + output_tokens
         effective_price = total / token_units if token_units else 0.0
         return total, effective_price
@@ -217,6 +240,9 @@ class TurnLedger:
                 units=float(units),
                 unit_name=unit_name,
                 unit_price_usd=unit_price_usd,
+                cached_input_tokens=int((meta or {}).get(
+                    "prefix_cache_tokens", (meta or {}).get("cached_input_tokens", 0)
+                ) or 0),
             )
         else:
             # Explicit costs are reserved for ingestion/import paths that already
@@ -257,6 +283,7 @@ class TurnLedger:
                     int(bool(cache_hit)), int(bool(escalated)), token_source,
                     int(self.shadow), self.profile, self.policy_version,
                     datetime.now(timezone.utc).isoformat(),
+                    str((meta or {}).get("route", "llm")),
                 ),
             )
         return cost
@@ -273,11 +300,11 @@ class TurnLedger:
             token_source="n/a",
         )
 
-    def finalize(self, *, latency_ms: float | None = None) -> StageCost:
+    def finalize(self, *, latency_ms: float | None = None, route: str = "llm") -> StageCost:
         """Persist the required per-turn summary row; summary is not double-counted."""
         with self._connect() as connection:
             existing = connection.execute(
-                "SELECT input_tokens, output_tokens, units, cost_usd, cost_inr, latency_ms "
+                "SELECT input_tokens, output_tokens, units, cost_usd, cost_inr, latency_ms, route "
                 "FROM ledger WHERE session_id=? AND turn_id=? AND shadow=? AND stage=?",
                 (self.session_id, self.turn_id, int(self.shadow), SUMMARY_STAGE),
             ).fetchone()
@@ -289,6 +316,7 @@ class TurnLedger:
                 units=float(existing["units"]), unit_name="stages",
                 cost_usd=float(existing["cost_usd"]), cost_inr=float(existing["cost_inr"]),
                 latency_ms=float(existing["latency_ms"]), token_source="n/a",
+                meta={"route": str(existing["route"] or "llm")},
             )
         total_usd = sum(item.cost_usd for item in self.costs)
         try:
@@ -311,6 +339,7 @@ class TurnLedger:
             cost_inr=total_inr,
             latency_ms=elapsed,
             token_source="n/a",
+            meta={"route": str(route)},
         )
         with self._connect() as connection:
             connection.execute(
@@ -323,6 +352,7 @@ class TurnLedger:
                     elapsed, 0, int(any(item.escalated for item in self.costs)),
                     "n/a", int(self.shadow), self.profile, self.policy_version,
                     datetime.now(timezone.utc).isoformat(),
+                    str(route),
                 ),
             )
         return summary

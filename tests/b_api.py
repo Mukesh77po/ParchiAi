@@ -114,6 +114,42 @@ def test_profile_environment_selects_default_stack(api_env, monkeypatch):
     assert response.json()["profile"] == "baseline"
 
 
+def test_chat_masks_pii_before_session_persistence_and_rejects_oversize(api_env):
+    with TestClient(create_app()) as client:
+        response = client.post(
+            "/chat",
+            json={
+                "session_id": "pii-api-session",
+                "message": (
+                    "What is the hotel cap for L3 in Mumbai? "
+                    "Email anna.user@example.test and phone 9876543210."
+                ),
+                "grade": "L3",
+                "home_city": "Bengaluru",
+                "profile": "optimized",
+            },
+        )
+        assert response.status_code == 200
+        result = response.json()
+        assert result["trace"]["pii_masked"] is True
+        assert {"EMAIL", "MOBILE"} <= set(result["trace"]["pii_types"])
+
+        session = client.get("/session/pii-api-session").json()
+        stored_text = " ".join(
+            turn["content"] for turn in session["recent_turns"]
+        )
+        assert "anna.user@example.test" not in stored_text
+        assert "9876543210" not in stored_text
+        assert "[MASKED_EMAIL]" in stored_text
+        assert "[MASKED_MOBILE]" in stored_text
+
+        oversized = client.post(
+            "/chat",
+            json={"session_id": "too-long", "message": "x" * 1001},
+        )
+        assert oversized.status_code == 422
+
+
 def test_real_stage_api_startup_warms_local_models(api_env, monkeypatch):
     from ParchiAi import llm, rerank
 

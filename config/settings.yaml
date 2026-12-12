@@ -2,6 +2,7 @@ policy_version: v1.0
 profiles:
   baseline:
     model: large
+    tier0: false
     top_k: 10
     rerank: false
     cache: false
@@ -11,6 +12,7 @@ profiles:
     max_output: 700
   optimized:
     model: small
+    tier0: true
     escalation_model: large
     top_k: 10
     rerank: true
@@ -27,6 +29,7 @@ profiles:
     max_output: 400
   baseline_mid:
     model: baseline_mid
+    tier0: false
     top_k: 10
     rerank: false
     cache: false
@@ -36,6 +39,7 @@ profiles:
     max_output: 700
   baseline_frontier:
     model: baseline_frontier
+    tier0: false
     top_k: 10
     rerank: false
     cache: false
@@ -44,6 +48,7 @@ profiles:
     router: false
     max_output: 700
 ablations:
+  no_tier0: {tier0: false}
   no_cache: {cache: false}
   no_rerank: {rerank: false}
   no_router: {router: false}

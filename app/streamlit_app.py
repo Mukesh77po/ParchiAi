@@ -80,6 +80,53 @@ def _display_cost(item: dict | None, *, inr_key="total_cost_inr", usd_key="total
     return "TBD"
 
 
+def _display_mean_with_ci(item: dict | None) -> str:
+    if not item:
+        return "TBD"
+    mean_inr = item.get("mean_cost_inr_per_conversation")
+    mean_usd = item.get("mean_cost_usd_per_conversation")
+    ci_inr = item.get("mean_cost_inr_ci95")
+    ci_usd = item.get("mean_cost_usd_ci95")
+    if not all(isinstance(value, (int, float)) for value in (mean_inr, mean_usd)):
+        return "TBD"
+    if not isinstance(ci_inr, dict) or not isinstance(ci_usd, dict):
+        return "TBD"
+    return (
+        f"{fmt_money(mean_inr, mean_usd)} "
+        f"(95% bootstrap CI {fmt_money(ci_inr['low'], ci_usd['low'])}–"
+        f"{fmt_money(ci_inr['high'], ci_usd['high'])})"
+    )
+
+
+def _display_paired_saving(
+    summary: dict | None, baseline_name: str = "baseline_mid"
+) -> str:
+    if not summary:
+        return "TBD"
+    inr = summary.get(
+        f"paired_cost_saving_{baseline_name}_minus_optimized_inr"
+    )
+    usd = summary.get(
+        f"paired_cost_saving_{baseline_name}_minus_optimized_usd"
+    )
+    if not isinstance(inr, dict) or not isinstance(usd, dict):
+        return "TBD"
+    ci_inr, ci_usd = inr.get("ci95"), usd.get("ci95")
+    if not isinstance(ci_inr, dict) or not isinstance(ci_usd, dict):
+        return "TBD"
+    return (
+        f"{fmt_money(inr['mean'], usd['mean'])} "
+        f"(95% paired bootstrap CI {fmt_money(ci_inr['low'], ci_usd['low'])}–"
+        f"{fmt_money(ci_inr['high'], ci_usd['high'])}; n={inr.get('n', 'TBD')})"
+    )
+
+
+def _display_accuracy_with_ci(value, interval) -> str:
+    if not isinstance(value, (int, float)) or not isinstance(interval, dict):
+        return "TBD"
+    return f"{value:.1%} (95% Wilson CI {interval['low']:.1%}–{interval['high']:.1%})"
+
+
 def _stage_bar(stage_costs: list[dict], *, reportable: bool) -> str:
     if not reportable:
         return '<div class="stagebar-empty">Stage costs are TBD until pricing is reportable.</div>'
@@ -141,6 +188,8 @@ def _render_citations(item: dict) -> None:
 
 def _turn_badges(item: dict, *, shadow: bool = False) -> None:
     badges = []
+    if (item.get("trace") or {}).get("pii_masked"):
+        badges.append(("success", "PII masked"))
     if shadow or item.get("shadow"):
         badges.append(("shadow", "SHADOW · excluded from totals"))
     if item.get("cache_hit"):
@@ -572,36 +621,26 @@ def _headline_cards(summary: dict | None):
     baseline = profiles.get("baseline_mid") or {}
     optimized = profiles.get("optimized") or {}
     pricing_reportable = bool(summary and summary.get("pricing_reportable"))
-    quality_reportable = bool(summary and summary.get("eval_frozen"))
-    saving = summary.get("savings_percent") if summary else None
-    baseline_cost = _display_cost(
-        {
-            "pricing_reportable": pricing_reportable,
-            "total_cost_inr": baseline.get("mean_cost_inr_per_conversation"),
-            "total_cost_usd": baseline.get("mean_cost_usd_per_conversation"),
-        },
-        display_key="",
+    quality_reportable = bool(summary and summary.get("quality_reportable"))
+    baseline_cost = _display_mean_with_ci(baseline) if pricing_reportable else "TBD"
+    optimized_cost = _display_mean_with_ci(optimized) if pricing_reportable else "TBD"
+    accuracy_display = (
+        _display_accuracy_with_ci(
+            optimized.get("accuracy"),
+            optimized.get("accuracy_ci95"),
+        )
+        if quality_reportable else "TBD"
     )
-    optimized_cost = _display_cost(
-        {
-            "pricing_reportable": pricing_reportable,
-            "total_cost_inr": optimized.get("mean_cost_inr_per_conversation"),
-            "total_cost_usd": optimized.get("mean_cost_usd_per_conversation"),
-        },
-        display_key="",
-    )
-    accuracy = optimized.get("optimized_accuracy_percent") if quality_reportable else None
-    accuracy_display = f"{accuracy:.1f}%" if isinstance(accuracy, (int, float)) else "TBD"
-    saving_display = f"{saving:.1f}%" if pricing_reportable and isinstance(saving, (int, float)) else "TBD"
+    saving_display = _display_paired_saving(summary) if pricing_reportable else "TBD"
     a, b, c, d = st.columns(4)
     with a:
         st.metric("Baseline mid cost", baseline_cost)
     with b:
         st.metric("Optimized cost", optimized_cost)
     with c:
-        st.metric("Savings", saving_display)
+        st.metric("Paired saving vs baseline_mid", saving_display)
     with d:
-        st.metric("Accuracy", accuracy_display)
+        st.metric("Accuracy (95% Wilson CI)", accuracy_display)
 
 
 st.set_page_config(
@@ -806,10 +845,32 @@ with evidence_tab:
         st.warning("Evaluation output is not tied to the approved frozen checksum.")
     if optimized_eval and optimized_eval.get("llm_mode") == "fake":
         st.warning("FakeLLM/Fake-stage output is test-only, not product accuracy evidence.")
+    if summary is not None:
+        st.caption(
+            f"Held-out test-split runs logged: {int(summary.get('test_split_run_count', 0) or 0)}"
+        )
     if not summary and not optimized_eval and not report_path.exists():
         st.info("No reportable evidence artifacts yet. Missing metrics are shown as TBD.")
 
     _headline_cards(summary)
+    for baseline_name, paired_key in (
+        ("baseline_mid", "paired_accuracy_optimized_minus_baseline_mid"),
+        ("baseline_frontier", "paired_accuracy_optimized_minus_baseline_frontier"),
+    ):
+        paired_accuracy = (summary or {}).get(paired_key)
+        if isinstance(paired_accuracy, dict) and isinstance(paired_accuracy.get("ci95"), dict):
+            interval = paired_accuracy["ci95"]
+            st.caption(
+                f"Optimized − {baseline_name} accuracy: "
+                f"{paired_accuracy['difference_optimized_minus_baseline'] * 100:+.1f} pp "
+                f"(95% paired bootstrap CI {interval['low'] * 100:+.1f} to "
+                f"{interval['high'] * 100:+.1f} pp; exact McNemar "
+                f"p={paired_accuracy['mcnemar_exact_p']:.4g}; "
+                f"{paired_accuracy['n']} matched questions)."
+            )
+    frontier_saving = _display_paired_saving(summary, "baseline_frontier")
+    if frontier_saving != "TBD":
+        st.caption(f"Paired saving vs baseline_frontier: {frontier_saving}")
     stage_panel, headline_panel = st.columns([1.15, 1], gap="large")
     with stage_panel:
         st.markdown("#### Cost by stage")
@@ -818,16 +879,24 @@ with evidence_tab:
             rows = []
             for stage in STAGES:
                 values = stage_totals.get(stage) or {}
-                stage_cost = (
-                    fmt_money(values["cost_inr"], values["cost_usd"])
-                    if optimized_eval.get("pricing_reportable")
-                    and isinstance(values.get("cost_inr"), (int, float))
-                    and isinstance(values.get("cost_usd"), (int, float))
-                    else "TBD"
-                )
+                inr_mean = values.get("mean_cost_inr_per_conversation")
+                usd_mean = values.get("mean_cost_usd_per_conversation")
+                inr_ci, usd_ci = values.get("mean_cost_inr_ci95"), values.get("mean_cost_usd_ci95")
+                stage_cost = "TBD"
+                if (
+                    optimized_eval.get("pricing_reportable")
+                    and isinstance(inr_mean, (int, float))
+                    and isinstance(usd_mean, (int, float))
+                    and isinstance(inr_ci, dict) and isinstance(usd_ci, dict)
+                ):
+                    stage_cost = (
+                        f"{fmt_money(inr_mean, usd_mean)} "
+                        f"(95% bootstrap CI {fmt_money(inr_ci['low'], usd_ci['low'])}–"
+                        f"{fmt_money(inr_ci['high'], usd_ci['high'])})"
+                    )
                 rows.append({
                     "Stage": stage,
-                    "Cost": stage_cost,
+                    "Mean cost per conversation": stage_cost,
                     "Rows": values.get("rows", 0),
                     "Input tokens": values.get("input_tokens", 0),
                     "Output tokens": values.get("output_tokens", 0),
@@ -895,19 +964,58 @@ with evidence_tab:
                 stats = by_type.get(kind) or {}
                 count = int(stats.get("count", 0) or 0)
                 accuracy = (
-                    f"{int(stats.get('correct', 0)) / count:.1%}"
+                    _display_accuracy_with_ci(
+                        int(stats.get("correct", 0)) / count,
+                        stats.get("accuracy_ci95"),
+                    )
                     if quality_reportable and count else "TBD"
                 )
                 quality_rows.append({
                     "Question type": kind.replace("_", " ").title(),
-                    "Accuracy": accuracy,
+                    "Accuracy (95% Wilson CI)": accuracy,
                     "Questions": count if count else "—",
                 })
             st.dataframe(quality_rows, hide_index=True, width="stretch")
         else:
             st.info("No quality report yet · accuracy remains TBD.")
+        by_route = (optimized_eval or {}).get("aggregate", {}).get("by_route") or {}
+        if by_route:
+            route_rows = []
+            for route_name in ("tier0", "llm"):
+                stats = by_route.get(route_name) or {}
+                count = int(stats.get("count", 0) or 0)
+                route_accuracy = (
+                    _display_accuracy_with_ci(
+                        int(stats.get("correct", 0)) / count,
+                        stats.get("accuracy_ci95"),
+                    )
+                    if quality_reportable and count else "TBD"
+                )
+                route_rows.append({
+                    "Final answer route": route_name,
+                    "Accuracy (95% Wilson CI)": route_accuracy,
+                    "Questions": count if count else "—",
+                })
+            st.markdown("##### Accuracy by final-answer route")
+            st.dataframe(route_rows, hide_index=True, width="stretch")
+        route_turns = (optimized_eval or {}).get("aggregate", {}).get("route_turns") or {}
+        turn_count = int(route_turns.get("total", 0) or 0)
+        tier0_turn_ci = route_turns.get("tier0_share_ci95")
+        if turn_count and isinstance(tier0_turn_ci, dict):
+            st.caption(
+                f"Tier-0 handled {int(route_turns.get('tier0', 0))}/{turn_count} user turns "
+                f"({float(route_turns.get('tier0_share', 0)):.1%}; 95% Wilson CI "
+                f"{tier0_turn_ci['low']:.1%}–{tier0_turn_ci['high']:.1%})."
+            )
         grounded = (optimized_eval or {}).get("aggregate", {}).get("grounded")
         st.metric(
-            "Grounded answers",
-            f"{float(grounded):.1%}" if quality_reportable and isinstance(grounded, (int, float)) else "TBD",
+            "Grounded answers (95% Wilson CI)",
+            _display_accuracy_with_ci(
+                grounded,
+                (optimized_eval or {}).get("aggregate", {}).get("grounded_ci95"),
+            ) if quality_reportable else "TBD",
+        )
+        st.caption(
+            "Wilson intervals show a plausible range for accuracy proportions; "
+            "bootstrap intervals resample conversations to show mean-cost uncertainty."
         )

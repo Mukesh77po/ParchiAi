@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from ParchiAi.config import load_settings
+from ParchiAi.stats import wilson_interval
 from run_eval import evaluate
 
 OUT_DIR = ROOT / "out"
@@ -39,6 +40,18 @@ def _svg(points: list[dict[str, Any]], selected: float) -> str:
         if item.get("accuracy_on_hits") is not None
     ]
     acc_line = " ".join(acc_points)
+    hit_intervals = "".join(
+        f'<line x1="{px(i):.1f}" y1="{py((item.get("hit_rate_ci95") or {}).get("low")):.1f}" '
+        f'x2="{px(i):.1f}" y2="{py((item.get("hit_rate_ci95") or {}).get("high")):.1f}" '
+        'stroke="#1565c0" stroke-width="1"/>'
+        for i, item in enumerate(points) if item.get("hit_rate_ci95")
+    )
+    accuracy_intervals = "".join(
+        f'<line x1="{px(i):.1f}" y1="{py((item.get("accuracy_on_hits_ci95") or {}).get("low")):.1f}" '
+        f'x2="{px(i):.1f}" y2="{py((item.get("accuracy_on_hits_ci95") or {}).get("high")):.1f}" '
+        'stroke="#ef6c00" stroke-width="1"/>'
+        for i, item in enumerate(points) if item.get("accuracy_on_hits_ci95")
+    )
     selected_index = next(
         (i for i, item in enumerate(points) if item["threshold"] == selected), None
     )
@@ -53,6 +66,8 @@ def _svg(points: list[dict[str, Any]], selected: float) -> str:
 <text x="{left}" y="16" font-family="sans-serif" font-size="13">Cache hit rate and accuracy on hits</text>
 <line x1="{left}" y1="{top}" x2="{left}" y2="{height-bottom}" stroke="#555"/>
 <line x1="{left}" y1="{height-bottom}" x2="{width-right}" y2="{height-bottom}" stroke="#555"/>
+{hit_intervals}
+{accuracy_intervals}
 <polyline points="{hit_line}" fill="none" stroke="#1565c0" stroke-width="2"/>
 <polyline points="{acc_line}" fill="none" stroke="#ef6c00" stroke-width="2"/>
 <line x1="{selected_x}" y1="{top}" x2="{selected_x}" y2="{height-bottom}" stroke="#555" stroke-dasharray="4 3"/>
@@ -102,12 +117,26 @@ def run_curve(
             len(correct_hits) / len(hits)
             if hits and quality_reportable else None
         )
+        hit_interval = wilson_interval(len(hits), count) if count else None
+        accuracy_interval = (
+            wilson_interval(len(correct_hits), len(hits))
+            if hits and quality_reportable else None
+        )
         points.append({
             "threshold": threshold,
             "paraphrase_pairs_evaluated": count,
             "hits": len(hits),
+            "correct_hits": len(correct_hits) if quality_reportable else None,
             "hit_rate": hit_rate,
+            "hit_rate_ci95": (
+                {"low": hit_interval[0], "high": hit_interval[1]}
+                if hit_interval else None
+            ),
             "accuracy_on_hits": accuracy_on_hits,
+            "accuracy_on_hits_ci95": (
+                {"low": accuracy_interval[0], "high": accuracy_interval[1]}
+                if accuracy_interval else None
+            ),
         })
     output = {
         "profile": profile,
@@ -147,13 +176,19 @@ def main(argv=None) -> int:
         out_dir=args.out_dir,
     )
     for item in result["points"]:
+        hit_ci = item.get("hit_rate_ci95")
         hit = (
-            f"{item['hit_rate']:.1%}"
-            if item["hit_rate"] is not None else "TBD (no paraphrase questions)"
+            f"{item['hit_rate']:.1%} (95% Wilson CI "
+            f"{hit_ci['low']:.1%}–{hit_ci['high']:.1%})"
+            if item["hit_rate"] is not None and hit_ci
+            else "TBD (no paraphrase questions)"
         )
+        accuracy_ci = item.get("accuracy_on_hits_ci95")
         accuracy = (
-            f"{item['accuracy_on_hits']:.1%}"
-            if item["accuracy_on_hits"] is not None else "TBD (no cache hits)"
+            f"{item['accuracy_on_hits']:.1%} (95% Wilson CI "
+            f"{accuracy_ci['low']:.1%}–{accuracy_ci['high']:.1%})"
+            if item["accuracy_on_hits"] is not None and accuracy_ci
+            else "TBD (no cache hits)"
         )
         print(f"{item['threshold']:.2f}: hit rate {hit}; accuracy on hits {accuracy}")
     return 0

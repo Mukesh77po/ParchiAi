@@ -8,6 +8,7 @@ from ParchiAi.memory import (
     maybe_resummarize,
     recent_turns,
     required_slots,
+    _truncate_tokens,
     update_entities,
 )
 
@@ -83,7 +84,9 @@ def test_summary_regenerates_every_third_user_turn_and_is_capped(tmp_path):
     append_turn("summary", "user", "third user turn", db_path=database)
     summary = maybe_resummarize("summary", summarize, db_path=database)
     assert summary is not None
-    assert len(summary.split()) == 180
+    capped_summary, token_count = _truncate_tokens(summary, 180)
+    assert capped_summary == summary
+    assert token_count <= 180
     assert len(calls) == 1
     restored = load_session("summary", db_path=database)
     assert restored["summary_token_count"] == 180

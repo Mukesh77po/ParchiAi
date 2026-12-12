@@ -21,6 +21,8 @@ def main() -> int:
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--max-tokens", type=int, default=350)
     parser.add_argument("--overlap-tokens", type=int, default=60)
+    parser.add_argument("--policy-facts-db", type=Path)
+    parser.add_argument("--cost-output", type=Path)
     args = parser.parse_args()
     report = ingest(
         args.policies_dir,
@@ -29,8 +31,12 @@ def main() -> int:
         batch_size=args.batch_size,
         max_tokens=args.max_tokens,
         overlap_tokens=args.overlap_tokens,
+        policy_facts_db_path=args.policy_facts_db,
+        cost_output_path=args.cost_output,
     )
     print(f"Built {report['collection']}: {report['chunk_count']} chunks")
+    print(f"Structured policy facts: {report['policy_fact_count']}")
+    print(f"Policy facts database: {report['policy_facts_db']}")
     if isinstance(report["host_cost_usd"], (int, float)):
         # Convert only when a real FX price exists.
         from ParchiAi.config import load_pricing
@@ -44,7 +50,7 @@ def main() -> int:
         print("Ingestion infrastructure cost: TBD (host hourly rate is TBD)")
     print(f"Embedding tokens: {report['embedding_tokens']}")
     print(f"Wall time: {report['wall_seconds']:.3f}s")
-    print(f"Cost detail: {ROOT / 'out' / 'ingestion_cost.json'}")
+    print(f"Cost detail: {report['ingestion_cost_path']}")
     return 0
 
 
