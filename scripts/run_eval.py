@@ -1279,9 +1279,11 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=(
-        "baseline", "baseline_mid", "baseline_frontier", "optimized",
-    ), default="optimized")
+    profile_names = tuple(sorted(load_settings().get("profiles", {})))
+    parser.add_argument(
+        "--profile", choices=profile_names, default="optimized",
+        help="named operating point from config/settings.yaml",
+    )
     parser.add_argument("--limit", type=int)
     parser.add_argument("--disable", action="append", default=[])
     parser.add_argument("--llm", choices=("fake", "live", "replay"), default="fake")

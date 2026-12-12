@@ -47,7 +47,144 @@ profiles:
     compression: false
     router: false
     max_output: 700
-ablations:
+  mid_rerank:
+    model: baseline_mid
+    tier0: false
+    top_k: 10
+    rerank: true
+    rerank_keep: 3
+    cache: false
+    history: full
+    compression: false
+    router: false
+    max_output: 700
+  mid_cache:
+    model: baseline_mid
+    tier0: false
+    top_k: 10
+    rerank: false
+    cache: true
+    cache_similarity: 0.95
+    cache_single_turn_only: true
+    history: full
+    compression: false
+    router: false
+    max_output: 700
+  router_only:
+    model: small
+    escalation_model: baseline_mid
+    tier0: false
+    top_k: 10
+    rerank: false
+    cache: false
+    history: full
+    compression: false
+    router: true
+    max_output: 400
+  router_rerank:
+    model: small
+    escalation_model: baseline_mid
+    tier0: false
+    top_k: 10
+    rerank: true
+    rerank_keep: 3
+    cache: false
+    history: full
+    compression: false
+    router: true
+    max_output: 400
+  router_rerank_compression:
+    model: small
+    escalation_model: baseline_mid
+    tier0: false
+    top_k: 10
+    rerank: true
+    rerank_keep: 3
+    cache: false
+    history: summary_plus_window
+    history_window: 3
+    summary_tokens: 180
+    compression: true
+    compression_tokens: 900
+    router: true
+    max_output: 400
+  small_only:
+    model: small
+    tier0: false
+    top_k: 10
+    rerank: false
+    cache: false
+    history: full
+    compression: false
+    router: false
+    max_output: 400
+  optimized_no_cache:
+    model: small
+    tier0: true
+    escalation_model: large
+    top_k: 10
+    rerank: true
+    rerank_keep: 3
+    cache: false
+    history: summary_plus_window
+    history_window: 3
+    summary_tokens: 180
+    compression: true
+    compression_tokens: 900
+    router: true
+    max_output: 400
+  optimized_no_tier0:
+    model: small
+    tier0: false
+    escalation_model: large
+    top_k: 10
+    rerank: true
+    rerank_keep: 3
+    cache: true
+    cache_similarity: 0.95
+    cache_single_turn_only: true
+    history: summary_plus_window
+    history_window: 3
+    summary_tokens: 180
+    compression: true
+    compression_tokens: 900
+    router: true
+    max_output: 400
+  optimized_topk3:
+    model: small
+    tier0: true
+    escalation_model: large
+    top_k: 3
+    rerank: true
+    rerank_keep: 3
+    cache: true
+    cache_similarity: 0.95
+    cache_single_turn_only: true
+    history: summary_plus_window
+    history_window: 3
+    summary_tokens: 180
+    compression: true
+    compression_tokens: 900
+    router: true
+    max_output: 400
+  optimized_topk5:
+    model: small
+    tier0: true
+    escalation_model: large
+    top_k: 5
+    rerank: true
+    rerank_keep: 3
+    cache: true
+    cache_similarity: 0.95
+    cache_single_turn_only: true
+    history: summary_plus_window
+    history_window: 3
+    summary_tokens: 180
+    compression: true
+    compression_tokens: 900
+    router: true
+    max_output: 400
+  ablations:
   no_tier0: {tier0: false}
   no_cache: {cache: false}
   no_rerank: {rerank: false}

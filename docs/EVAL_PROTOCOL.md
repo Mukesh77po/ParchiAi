@@ -13,6 +13,30 @@
   demo story is also reported separately as a reproducible example; it does
   not replace the across-conversation estimate.
 
+## Prompt 6 dev selection rule (declared before dev runs)
+
+- Use the fixed seed `2026` and generation temperature `0.0` for every dev
+  operating point. Only complete `live` or `replay` dev results may select a
+  configuration; `fake` output is diagnostic and cannot be a finalist.
+- Select the configuration with the lowest mean product cost per dev
+  evaluation conversation among those whose accuracy is both at least 90%
+  absolute and at least **baseline_mid dev accuracy − 2 percentage points**.
+- Resolve an exact mean-cost tie by choosing the configuration with the higher
+  lower endpoint of its 95% Wilson accuracy interval. If no configuration
+  satisfies both accuracy thresholds, record that no configuration qualifies;
+  do not relax the rule.
+- The selection uses the reported dev conversation mean cost; the separate
+  five-turn KPI continues to use the repository's eligible exactly-five-turn
+  ledger sessions defined above.
+
+### Planned operating points
+
+The grid is fixed in `config/settings.yaml`: `baseline_frontier`,
+`baseline_mid`, `mid_rerank`, `mid_cache`, `router_only`, `router_rerank`,
+`router_rerank_compression`, `small_only`, `optimized`,
+`optimized_no_cache`, `optimized_no_tier0`, `optimized_topk3`, and
+`optimized_topk5`. `small_only` has no escalation and is a lower-bound point.
+
 ## Current state and provenance
 
 - The original `data/eval/questions.jsonl` (v1, 40 questions) existed and was

@@ -16,7 +16,7 @@ if str(SRC) not in sys.path:
 
 import httpx
 import streamlit as st
-from ParchiAi.config import load_settings
+from ParchiAi.config import load_pricing, load_settings
 from ParchiAi.types import STAGES, fmt_money
 
 API_URL = os.getenv("PARCHIAI_API_URL", "http://127.0.0.1:8000").rstrip("/")
@@ -26,6 +26,7 @@ CITY_OPTIONS = [
     "Kolkata", "Ahmedabad", "Jaipur", "Lucknow", "Kochi", "Indore",
 ]
 POLICY_VERSION = str(load_settings().get("policy_version", "v1.0"))
+_COST_BUDGET_INR = float(load_pricing(enforce=False).get("cost_budget_inr", 1.0))
 
 
 def _request(method: str, path: str, **kwargs):
@@ -78,6 +79,56 @@ def _display_cost(item: dict | None, *, inr_key="total_cost_inr", usd_key="total
     if isinstance(inr, (int, float)) and isinstance(usd, (int, float)):
         return fmt_money(float(inr), float(usd))
     return "TBD"
+
+
+def _five_turn_block_cost(messages: list[dict]) -> tuple[float | None, int]:
+    """Sum known live turn costs in the current consecutive five-turn block."""
+    turns = [
+        message.get("turn")
+        for message in messages
+        if message.get("role") == "assistant" and isinstance(message.get("turn"), dict)
+    ]
+    if not turns:
+        return None, 0
+    block_start = ((len(turns) - 1) // 5) * 5
+    block = turns[block_start:block_start + 5]
+    values = [turn.get("total_cost_inr") for turn in block]
+    if any(
+        turn.get("placeholder_pricing")
+        or not isinstance(value, (int, float))
+        for turn, value in zip(block, values)
+    ):
+        return None, len(block)
+    return sum(float(value) for value in values), len(block)
+
+
+def _live_cost_and_budget(item: dict) -> None:
+    """Show the current turn meter beside the fixed five-turn budget bar."""
+    live_col, budget_col = st.columns(2)
+    with live_col:
+        st.metric("Latest turn cost", _display_cost(item))
+    with budget_col:
+        cost, turn_count = _five_turn_block_cost(
+            st.session_state.get("chat_messages", [])
+        )
+        budget_display = f"₹{_COST_BUDGET_INR:.2f}"
+        if cost is None:
+            st.metric("Current five-turn block", f"Cost TBD / {budget_display}")
+            st.progress(
+                0.0,
+                text=f"{turn_count}/5 turns · measured cost unavailable",
+            )
+            st.caption("Fixed target · ₹0.20 per turn · judge/eval excluded.")
+            return
+        st.metric(
+            "Current five-turn block",
+            f"₹{cost:.2f} / {budget_display}",
+        )
+        st.progress(
+            min(max(cost / _COST_BUDGET_INR, 0.0), 1.0),
+            text=f"{turn_count}/5 turns · ₹{cost:.2f} of {budget_display}",
+        )
+        st.caption("Fixed target · ₹0.20 per turn · judge/eval excluded.")
 
 
 def _display_mean_with_ci(item: dict | None) -> str:
@@ -805,7 +856,7 @@ with chat_tab:
         st.markdown('<div class="section-heading">Turn insights</div>', unsafe_allow_html=True)
         if st.session_state.last_turn:
             turn = st.session_state.last_turn
-            st.metric("Latest turn cost", _display_cost(turn))
+            _live_cost_and_budget(turn)
             _turn_badges(turn)
             st.markdown(
                 _stage_bar(
