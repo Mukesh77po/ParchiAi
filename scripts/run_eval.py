@@ -557,6 +557,15 @@ def _summary_profile(run: dict[str, Any] | None, profile: str) -> dict[str, Any]
             _ci_payload(wilson_interval(small_handled_count, len(items)))
             if quality_ready and items else None
         ),
+        "mean_latency_ms_per_conversation": (
+            (run.get("aggregate") or {}).get("mean_latency_ms_per_conversation")
+            if quality_ready else None
+        ),
+        "mean_latency_ms_ci95": (
+            (run.get("aggregate") or {}).get("mean_latency_ms_ci95")
+            if quality_ready else None
+        ),
+        "latency_reportable": quality_ready,
     }
     if profile == "optimized":
         node["optimized_cost_inr_per_conversation"] = mean_inr
@@ -985,6 +994,10 @@ def evaluate(
                     "profile_data": dict(question.get("profile") or {}),
                     "expected": dict(question.get("expected") or {}),
                     "turn_count": len(turn_results),
+                    "total_latency_ms": sum(
+                        float(getattr(turn, "latency_ms", 0.0) or 0.0)
+                        for turn in turn_results
+                    ),
                     "turn_routes": [
                         "tier0" if getattr(turn, "route", "llm") == "tier0" else "llm"
                         for turn in turn_results
@@ -1121,6 +1134,20 @@ def evaluate(
             )),
         },
     }
+    latency_samples = [
+        float(item.get("total_latency_ms", 0.0) or 0.0)
+        for item in details
+    ]
+    aggregate["mean_latency_ms_per_conversation"] = (
+        sum(latency_samples) / len(latency_samples) if latency_samples else None
+    )
+    aggregate["mean_latency_ms_ci95"] = (
+        _ci_payload(bootstrap_mean_interval(latency_samples, seed=seed))
+        if latency_samples else None
+    )
+    aggregate["latency_reportable"] = bool(
+        llm_mode in {"live", "replay"} and hash_matches
+    )
     paraphrases = [item for item in details if item.get("type") == "paraphrase"]
     live_quality = llm_mode in {"live", "replay"} and hash_matches
     aggregate["paraphrase_count"] = len(paraphrases)

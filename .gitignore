@@ -11,6 +11,7 @@ out/scale_model.json
 out/deck_reconciliation.md
 out/definition_of_done.json
 out/chroma/
+out/p6/
 out/model_cache/
 .venv/
 venv/

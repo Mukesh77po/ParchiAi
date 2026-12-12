@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from ParchiAi import cache, llm, memory
-from ParchiAi.config import ROOT, load_settings, resolve_profile
+from ParchiAi.config import ROOT, load_pricing, load_settings, resolve_profile
 from ParchiAi.ledger import TurnLedger
 from ParchiAi.pii import enforce_rate_limit, prepare_message
 from ParchiAi.security import (
@@ -19,6 +19,7 @@ from ParchiAi.security import (
     profile_override_attempt,
 )
 from ParchiAi.types import PromptBundle, STAGES, TurnResult
+from ParchiAi.verify import supporting_evidence
 
 
 def _stage_namespace(stages=None):
@@ -145,6 +146,81 @@ def _append_policy_version(answer: str, policy_version: str | None) -> str:
     return f"{answer.rstrip()}\n\n{marker}"
 
 
+_ROUTE_REASON_LABELS = {
+    "rerank_top_score_below_0.45": "weak policy-evidence match",
+    "conflicting_numbers_across_chunks": "conflicting policy values",
+    "exception_or_override_intent": "exception or override question",
+    "multiple_policy_domains": "question spans multiple policy areas",
+    "first_turn_no_resolved_entities": "no employee context resolved yet",
+    "failed_grounding_check": "answer failed grounding verification",
+}
+
+
+def _model_display(model_ref: str) -> str:
+    try:
+        models = load_pricing(ROOT / "config" / "pricing.yaml", enforce=False).get(
+            "models", {}
+        )
+    except Exception:
+        models = {}
+    resolved = str(model_ref)
+    visited: set[str] = set()
+    while (
+        resolved in models
+        and isinstance(models[resolved], dict)
+        and "ref" in models[resolved]
+        and resolved not in visited
+    ):
+        visited.add(resolved)
+        resolved = str(models[resolved]["ref"])
+    details = models.get(resolved, {}) if isinstance(models, dict) else {}
+    if not isinstance(details, dict):
+        details = {}
+    provider_model = details.get("model")
+    provider = details.get("provider")
+    if provider_model and provider:
+        return f"{provider}/{provider_model}"
+    return str(provider_model or model_ref)
+
+
+def _model_selection_trace(
+    model_ref: str,
+    reasons: list[str],
+    *,
+    router_enabled: bool,
+    escalated: bool,
+) -> dict[str, Any]:
+    reason_labels = [
+        _ROUTE_REASON_LABELS.get(reason, reason.replace("_", " "))
+        for reason in reasons
+    ]
+    if escalated and reason_labels:
+        explanation = "Escalated because " + ", ".join(reason_labels) + "."
+    elif router_enabled:
+        explanation = "No escalation signals fired; selected the configured lower-cost model."
+    else:
+        explanation = "Routing is disabled; selected the configured model for this profile."
+    return {
+        "model_ref": str(model_ref),
+        "model": _model_display(str(model_ref)),
+        "reason_codes": list(reasons),
+        "reason": explanation,
+        "router_enabled": bool(router_enabled),
+        "escalated": bool(escalated),
+    }
+
+
+def _non_model_selection(reason: str) -> dict[str, Any]:
+    return {
+        "model_ref": None,
+        "model": "No model call",
+        "reason_codes": [],
+        "reason": reason,
+        "router_enabled": False,
+        "escalated": False,
+    }
+
+
 def _security_refusal(message: str) -> tuple[str, list[str]] | None:
     if is_cross_user_request(message):
         return (
@@ -180,7 +256,9 @@ def _refusal(
     citations = _nearest_sections(intent, message)
     rendered = "; ".join(f"[{citation}]" for citation in citations)
     return (
-        f"Not covered in the current policy ({policy_version}). Nearest sections: {rendered}.",
+        f"Not covered in the current policy ({policy_version}). "
+        "I couldn't find this information in the official policy. "
+        f"Nearest sections: {rendered}.",
         citations,
     )
 
@@ -471,6 +549,12 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         "route": None,
         "cache_hit": False,
         "verify_outcome": None,
+        "trust_evidence": {
+            "verification_status": "not_assessed",
+            "verification_reasons": [],
+            "evidence": [],
+        },
+        "model_selection": _non_model_selection("Model choice has not run yet."),
         "pii_masked": prepared_message.masked,
         "pii_types": list(prepared_message.pii_types),
     }
@@ -501,6 +585,14 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
     security_refusal = _security_refusal(str(message))
     if security_refusal:
         answer, citations = security_refusal
+        trace["trust_evidence"] = {
+            "verification_status": "refused",
+            "verification_reasons": ["security_refusal"],
+            "evidence": [],
+        }
+        trace["model_selection"] = _non_model_selection(
+            "Security policy refused this request before model selection."
+        )
         _record_bypass(ledger, "security_refusal")
         ledger.record(
             "verify",
@@ -551,6 +643,14 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             str(message), ledger, db_path, policy_version,
         )
         answer = _append_profile_notice(answer, profile_notice)
+        trace["trust_evidence"] = {
+            "verification_status": "refused",
+            "verification_reasons": ["policy_coverage_gap"],
+            "evidence": [],
+        }
+        trace["model_selection"] = _non_model_selection(
+            "No model call: the request matched a known policy-coverage gap."
+        )
         _record_bypass(ledger, "known_policy_gap")
         latency, _ = _finish_turn(
             session_id, turn_index, str(message), answer, entities, citations,
@@ -579,6 +679,14 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             "for this conversation.",
             profile_notice,
         )
+        trace["trust_evidence"] = {
+            "verification_status": "not_applicable",
+            "verification_reasons": [],
+            "evidence": [],
+        }
+        trace["model_selection"] = _non_model_selection(
+            "No model call: this turn only saved conversation context."
+        )
         _record_bypass(ledger, "context_only")
         latency, _ = _finish_turn(
             session_id, turn_index, str(message), answer, entities, [], ledger,
@@ -596,6 +704,14 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
     )
     if clarification:
         clarification = _append_profile_notice(clarification, profile_notice)
+        trace["trust_evidence"] = {
+            "verification_status": "not_applicable",
+            "verification_reasons": ["clarification_required"],
+            "evidence": [],
+        }
+        trace["model_selection"] = _non_model_selection(
+            "No model call: a required profile or trip detail is missing."
+        )
         _record_bypass(ledger, "clarification")
         latency, _ = _finish_turn(
             session_id, turn_index, str(message), clarification, entities, [],
@@ -644,6 +760,14 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
                     "reasons": [],
                     "grounded_by": "retrieved_chunk_contains_table_value",
                 },
+                "trust_evidence": supporting_evidence(
+                    deterministic_answer,
+                    PromptBundle(chunks=[matched]),
+                    passed=True,
+                ),
+                "model_selection": _non_model_selection(
+                    "Tier-0 used a deterministic policy-table lookup; no model call."
+                ),
             })
             latency, _ = _finish_turn(
                 session_id,
@@ -702,6 +826,7 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             "intent_bucket": intent or "general",
             "cache_similarity": threshold,
             "cacheable": True,
+            "trust_evidence_required": True,
         }
         try:
             embedding_started = time.perf_counter()
@@ -718,10 +843,19 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             cached = stage_set.cache.lookup(cache_scope, query_vec, ledger)
             if cached is not None:
                 cache_hit = True
+                trust_evidence = (cached.meta or {}).get("trust_evidence")
                 trace.update({
                     "route": "cache",
                     "cache_hit": True,
                     "verify_outcome": {"status": "bypassed_cache"},
+                    "trust_evidence": trust_evidence or {
+                        "verification_status": "unavailable",
+                        "verification_reasons": ["cached_source_proof_missing"],
+                        "evidence": [],
+                    },
+                    "model_selection": _non_model_selection(
+                        "Verified semantic cache hit; no model call."
+                    ),
                 })
                 answer = _append_profile_notice(cached.answer, profile_notice)
                 citations = list(cached.citations)
@@ -789,6 +923,14 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             stage_set, profile_settings, session, entities, intent,
             raw_query, ledger, db_path, policy_version,
         )
+        trace["trust_evidence"] = {
+            "verification_status": "refused",
+            "verification_reasons": ["low_retrieval_confidence"],
+            "evidence": [],
+        }
+        trace["model_selection"] = _non_model_selection(
+            "No model call: retrieval found no policy evidence above the confidence threshold."
+        )
         latency, _ = _finish_turn(
             session_id, turn_index, raw_query, answer, entities, citations,
             ledger, started, db_path, shadow=no_persist,
@@ -829,6 +971,14 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         bundle.meta.setdefault("citations", _citations_from_chunks(chunks))
     except Exception:
         answer, citations = _refusal(intent, raw_query, policy_version)
+        trace["trust_evidence"] = {
+            "verification_status": "refused",
+            "verification_reasons": ["context_assembly_failed"],
+            "evidence": [],
+        }
+        trace["model_selection"] = _non_model_selection(
+            "No model call: policy context could not be assembled."
+        )
         latency, _ = _finish_turn(
             session_id, turn_index, raw_query, answer, entities, citations,
             ledger, started, db_path, shadow=no_persist,
@@ -841,7 +991,19 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
     route_signals = {
         "query_length": len(query),
         "turn_count": int(session.get("turn_count", 0)),
+        "turn_index": turn_index,
+        "first_turn": turn_index == 1,
         "intent": intent,
+        "message": raw_query,
+        "query": query,
+        "entities": {
+            key: value for key, value in entities.items()
+            if not key.startswith("_")
+        },
+        "chunks": chunks,
+        "rerank_top_score": (
+            getattr(chunks[0], "score", None) if chunks else None
+        ),
         "exception_advice": any(word in raw_query.casefold() for word in ("weekend", "exception")),
     }
     try:
@@ -854,6 +1016,13 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         )
     escalated = bool(getattr(route, "escalated", False))
     trace["route"] = "large" if route.model_ref == "large" else "small"
+    route_reasons = list(getattr(route, "reasons", []) or [])
+    trace["model_selection"] = _model_selection_trace(
+        str(route.model_ref),
+        route_reasons,
+        router_enabled=bool(profile_settings.get("router")),
+        escalated=escalated,
+    )
     try:
         generated = stage_set.generate.generate(bundle, route.model_ref, ledger)
     except Exception:
@@ -889,18 +1058,57 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             refused = bool(getattr(checked, "refused", False))
         replayed = bool(getattr(generated, "replayed", False))
 
+    verification_retry = bool(
+        checked
+        and "retried_on_large" in (getattr(checked, "reasons", []) or [])
+    )
+    if verification_retry:
+        selection = dict(trace.get("model_selection") or {})
+        selection["initial_model_ref"] = selection.get("model_ref")
+        selection["model_ref"] = "large"
+        selection["model"] = _model_display("large")
+        selection["escalated"] = True
+        selection["reason_codes"] = list(dict.fromkeys(
+            [*(selection.get("reason_codes") or []), "failed_grounding_check"]
+        ))
+        selection["reason"] = (
+            str(selection.get("reason") or "").rstrip()
+            + " The verifier retried once on the configured large model after grounding checks."
+        ).strip()
+        trace["model_selection"] = selection
+        escalated = True
+        route_reasons = list(dict.fromkeys([*route_reasons, "failed_grounding_check"]))
+
+    trust_payload = supporting_evidence(
+        answer,
+        bundle,
+        passed=bool(checked and getattr(checked, "passed", False)),
+        refused=bool(refused or (checked and getattr(checked, "refused", False))),
+        reasons=list(getattr(checked, "reasons", []) or []) if checked else [],
+    )
+    trace["trust_evidence"] = trust_payload
     answer = _append_profile_notice(answer, profile_notice)
     if (
         cache_eligible and cache_scope is not None and query_vec is not None
         and not refused and not escalated and not shadow
         and bool(checked and getattr(checked, "passed", False))
         and not bool(getattr(checked, "refused", False))
+        and bool(trust_payload.get("evidence"))
+        and all(
+            item.get("supporting_sentence")
+            for item in trust_payload.get("evidence", [])
+        )
     ):
         try:
             stage_set.cache.store(
                 cache_scope,
                 query_vec,
-                {"answer": answer, "citations": citations, "verified": True},
+                {
+                    "answer": answer,
+                    "citations": citations,
+                    "verified": True,
+                    "meta": {"trust_evidence": trust_payload},
+                },
                 ledger,
                 verified=True,
                 source_chunk_ids=[
@@ -921,7 +1129,7 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
         profile=profile_name,
         cache_hit=cache_hit,
         escalated=escalated,
-        escalation_reasons=list(getattr(route, "reasons", []) or []),
+        escalation_reasons=route_reasons,
         refused=refused,
         replayed=replayed,
         latency_ms=latency,

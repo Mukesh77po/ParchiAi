@@ -59,6 +59,11 @@ def main() -> int:
             f"changed: {report['chunks_changed']}; added: {report['chunks_added']}; "
             f"removed: {report['chunks_removed']}"
         )
+        for change in report.get("rule_changes") or []:
+            print(
+                f"Rule change detected: {change.get('document')} "
+                f"§{change.get('section')} ({change.get('change_type')})"
+            )
         print(f"Cache entries invalidated: {report['cache_entries_invalidated']}")
         print(f"Update allocation: {report['cost_display']}")
         if not report["pricing_reportable"]:

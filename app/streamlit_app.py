@@ -127,6 +127,57 @@ def _display_accuracy_with_ci(value, interval) -> str:
     return f"{value:.1%} (95% Wilson CI {interval['low']:.1%}–{interval['high']:.1%})"
 
 
+def _display_latency_with_ci(profile: dict | None, *, reportable: bool) -> str:
+    if not profile or not reportable or not profile.get("latency_reportable"):
+        return "TBD"
+    mean = profile.get("mean_latency_ms_per_conversation")
+    interval = profile.get("mean_latency_ms_ci95")
+    if not isinstance(mean, (int, float)) or not isinstance(interval, dict):
+        return "TBD"
+    if not all(isinstance(interval.get(key), (int, float)) for key in ("low", "high")):
+        return "TBD"
+    return (
+        f"{float(mean):,.0f} ms "
+        f"(95% bootstrap CI {float(interval['low']):,.0f}–"
+        f"{float(interval['high']):,.0f} ms)"
+    )
+
+
+def _cost_accuracy_rows(summary: dict | None) -> list[dict[str, str]]:
+    profiles = (summary or {}).get("profiles") or {}
+    cost_reportable = bool(summary and summary.get("pricing_reportable"))
+    quality_reportable = bool(summary and summary.get("quality_reportable"))
+    rows = []
+    for label, profile_name in (
+        ("Normal AI · baseline_mid", "baseline_mid"),
+        ("CodeRed · optimized", "optimized"),
+    ):
+        profile = profiles.get(profile_name) or {}
+        rows.append({
+            "Metric": "AI cost per conversation",
+            label: _display_mean_with_ci(profile) if cost_reportable else "TBD",
+        })
+        rows.append({
+            "Metric": "Response time per conversation",
+            label: _display_latency_with_ci(profile, reportable=quality_reportable),
+        })
+        rows.append({
+            "Metric": "Accuracy",
+            label: (
+                _display_accuracy_with_ci(
+                    profile.get("accuracy"), profile.get("accuracy_ci95")
+                )
+                if quality_reportable else "TBD"
+            ),
+        })
+    # Transpose into a stable side-by-side table, retaining TBD for missing data.
+    by_metric: dict[str, dict[str, str]] = {}
+    for row in rows:
+        metric = row.pop("Metric")
+        by_metric.setdefault(metric, {"Metric": metric}).update(row)
+    return list(by_metric.values())
+
+
 def _stage_bar(stage_costs: list[dict], *, reportable: bool) -> str:
     if not reportable:
         return '<div class="stagebar-empty">Stage costs are TBD until pricing is reportable.</div>'
@@ -184,6 +235,78 @@ def _render_citations(item: dict) -> None:
     )
     with st.expander(f"Sources · {len(refs)}", expanded=False):
         st.markdown(f'<div class="source-list">{chips}</div>', unsafe_allow_html=True)
+
+
+def _render_trust_mode(item: dict) -> None:
+    trace = item.get("trace") or {}
+    trust = trace.get("trust_evidence") or {}
+    status = str(trust.get("verification_status") or "unavailable")
+    title = {
+        "passed": "Verifier passed",
+        "refused": "Refused / policy coverage not established",
+        "failed": "Verifier failed",
+        "not_applicable": "No policy claim in this turn",
+        "unavailable": "Proof details unavailable",
+    }.get(status, status.replace("_", " ").title())
+    evidence = trust.get("evidence") or []
+    with st.expander("Trust Mode · proof for this answer", expanded=True):
+        if status == "passed":
+            st.success(title)
+        elif status in {"refused", "failed"}:
+            st.warning(title)
+        else:
+            st.caption(title)
+        reasons = trust.get("verification_reasons") or []
+        if reasons:
+            st.caption("Verification notes: " + ", ".join(map(str, reasons)))
+        if not evidence:
+            if status == "refused":
+                st.info(
+                    "No factual answer was supplied. The response lists the closest "
+                    "policy sections when available."
+                )
+            elif status == "not_applicable":
+                st.caption("This turn only saved context or requested clarification.")
+            else:
+                st.warning(
+                    "No exact supporting sentence was linked to this saved answer. "
+                    "Ask again to retrieve current policy evidence."
+                )
+        for row in evidence:
+            document = str(row.get("document") or "policy document")
+            section = str(row.get("section") or "section unavailable")
+            page = row.get("page")
+            locator = f"{document} §{section}"
+            if page is not None:
+                locator += f" · page {page}"
+            else:
+                locator += " · page number not supplied; section locator used"
+            st.markdown(f"**{html.escape(locator)}**")
+            match_status = str(row.get("match_status") or "unmatched")
+            if row.get("supporting_sentence"):
+                st.code(str(row["supporting_sentence"]), language=None)
+                if match_status == "exact_value_match":
+                    caption = "Verbatim policy sentence · cited value matched"
+                elif match_status.startswith("text_overlap"):
+                    caption = "Verbatim policy sentence · lexical locator; review the full context"
+                else:
+                    caption = "Verbatim candidate sentence · support match not established"
+                st.caption(caption)
+            else:
+                st.warning(
+                    f"No exact supporting sentence was matched ({match_status}). "
+                    "The verifier status above is shown separately."
+                )
+
+
+def _render_model_selection(item: dict) -> None:
+    selection = ((item.get("trace") or {}).get("model_selection") or {})
+    model = selection.get("model")
+    reason = selection.get("reason")
+    if model:
+        st.caption(f"Model selected: **{html.escape(str(model))}** · {html.escape(str(reason or 'reason unavailable'))}")
+    else:
+        st.caption(f"Model selection: {html.escape(str(reason or 'not recorded'))}")
 
 
 def _turn_badges(item: dict, *, shadow: bool = False) -> None:
@@ -529,6 +652,8 @@ def _show_turn(item: dict, *, shadow: bool = False) -> None:
             st.markdown(f'<div class="source-list">{chips}</div>', unsafe_allow_html=True)
     elif item.get("refused"):
         st.caption("Policy refusal · no unsupported rule was supplied")
+    _render_trust_mode(item)
+    _render_model_selection(item)
 
     placeholder = bool(item.get("placeholder_pricing"))
     total_display = "TBD" if placeholder else (
@@ -590,6 +715,12 @@ def _comparison(current: dict | None, shadow: dict | None):
             unsafe_allow_html=True,
         )
         st.metric("Turn cost", _display_cost(current))
+        current_latency = current.get("latency_ms")
+        st.metric(
+            "Response time",
+            f"{float(current_latency):,.0f} ms"
+            if isinstance(current_latency, (int, float)) else "TBD",
+        )
         st.caption("This turn updates the conversation.")
     with shadow_col:
         st.markdown(
@@ -603,12 +734,20 @@ def _comparison(current: dict | None, shadow: dict | None):
             st.warning("Shadow comparison unavailable. Normal chat is unaffected.")
         else:
             st.metric("Shadow turn cost", _display_cost(shadow))
+            shadow_latency = shadow.get("latency_ms")
+            st.metric(
+                "Shadow response time",
+                f"{float(shadow_latency):,.0f} ms"
+                if isinstance(shadow_latency, (int, float)) else "TBD",
+            )
             st.caption("Read-only · session state and cache are unchanged.")
             if shadow.get("placeholder_pricing"):
                 st.caption(shadow.get("pricing_notice") or "PLACEHOLDER PRICING — NOT REPORTABLE")
             if shadow.get("answer"):
                 with st.expander("Shadow answer", expanded=False):
                     st.markdown(str(shadow["answer"]))
+                    _render_trust_mode(shadow)
+                    _render_model_selection(shadow)
                     citations = shadow.get("citations") or []
                     if citations:
                         st.caption("Sources: " + " · ".join(
@@ -641,6 +780,59 @@ def _headline_cards(summary: dict | None):
         st.metric("Paired saving vs baseline_mid", saving_display)
     with d:
         st.metric("Accuracy (95% Wilson CI)", accuracy_display)
+
+
+def _policy_change_panel(active_version: str) -> None:
+    update = _read_output_json("update_cost.json")
+    st.markdown("#### Policy Change Detector")
+    if not update:
+        st.info(
+            "No incremental policy-update report is present. "
+            "Run `python scripts/build_index.py --update` after an approved source change."
+        )
+        return
+    update_version = str(update.get("policy_version") or "unknown")
+    invalidated = int(update.get("cache_entries_invalidated", 0) or 0)
+    if update_version == str(active_version):
+        st.success(f"Indexed update matches configured policy version {active_version}.")
+    else:
+        st.warning(
+            f"Update report is for {update_version}; the app is configured for "
+            f"{active_version}. The report does not prove this update is active."
+        )
+    st.caption(
+        f"Changed chunks: {update.get('chunks_changed', 0)} · "
+        f"added: {update.get('chunks_added', 0)} · "
+        f"removed: {update.get('chunks_removed', 0)} · "
+        f"cache entries invalidated: {invalidated}"
+    )
+    if update.get("updated_at"):
+        st.caption(f"Detected/indexed at {update['updated_at']} (UTC).")
+    changes = update.get("rule_changes") or []
+    if changes:
+        for change in changes:
+            label = (
+                f"{change.get('document', 'policy')} §{change.get('section', '?')} · "
+                f"{change.get('change_type', 'changed')}"
+            )
+            with st.expander(label, expanded=False):
+                diff = change.get("diff") or []
+                if diff:
+                    st.code("\n".join(map(str, diff)), language="diff")
+                else:
+                    before = change.get("previous_text") or "(no previous text)"
+                    after = change.get("updated_text") or "(removed)"
+                    st.markdown("**Previous approved text**")
+                    st.code(str(before))
+                    st.markdown("**Updated indexed text**")
+                    st.code(str(after))
+    else:
+        sections = update.get("sections_refreshed") or []
+        st.caption(
+            "Changed sections: " + (", ".join(map(str, sections)) if sections else "none detected")
+        )
+    if not update.get("pricing_reportable"):
+        st.caption("Update allocation is not reportable until approved list prices and FX are configured.")
 
 
 st.set_page_config(
@@ -853,6 +1045,13 @@ with evidence_tab:
         st.info("No reportable evidence artifacts yet. Missing metrics are shown as TBD.")
 
     _headline_cards(summary)
+    st.markdown("#### Cost vs Accuracy Dashboard")
+    st.caption(
+        "Normal AI = baseline_mid; CodeRed = optimized. Accuracy is shown only "
+        "for frozen live/replay evaluations; unsupported measurements remain TBD."
+    )
+    st.dataframe(_cost_accuracy_rows(summary), hide_index=True, width="stretch")
+    _policy_change_panel(policy_version)
     for baseline_name, paired_key in (
         ("baseline_mid", "paired_accuracy_optimized_minus_baseline_mid"),
         ("baseline_frontier", "paired_accuracy_optimized_minus_baseline_frontier"),

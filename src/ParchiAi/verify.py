@@ -172,6 +172,7 @@ def _refusal(bundle: PromptBundle) -> VerifyResult:
     closest_text = ", ".join(closest) if closest else "none available"
     answer = (
         "Not covered in the current policy (v1.0). "
+        "I couldn't find this information in the official policy. "
         f"Closest sections: {closest_text}."
     )
     return VerifyResult(
@@ -181,6 +182,115 @@ def _refusal(bundle: PromptBundle) -> VerifyResult:
         passed=True,
         reasons=["low_retrieval_confidence", "refusal"],
     )
+
+
+def _evidence_numbers(text: str) -> set[str]:
+    return {_normalized_number(value) for value in _NUMBER_RE.findall(text)}
+
+
+def _support_segments(text: str) -> list[str]:
+    """Return source-faithful sentence or table-row strings."""
+    output: list[str] = []
+    paragraph_lines: list[str] = []
+
+    def flush() -> None:
+        if not paragraph_lines:
+            return
+        paragraph = "\n".join(paragraph_lines)
+        paragraph_lines.clear()
+        for part in re.split(r"(?<=[.!?])\s+(?!\[)", paragraph):
+            if part.strip():
+                output.append(part.strip())
+
+    for line in str(text or "").splitlines():
+        if line.lstrip().startswith("|"):
+            flush()
+            output.append(line.strip())
+        elif line.strip():
+            paragraph_lines.append(line)
+        else:
+            flush()
+    flush()
+    return output
+
+
+def supporting_evidence(
+    answer: str,
+    bundle: PromptBundle,
+    *,
+    passed: bool | None,
+    refused: bool = False,
+    reasons: list[str] | None = None,
+) -> dict[str, Any]:
+    """Return verbatim source sentences/rows related to each cited answer sentence.
+
+    The verifier status is authoritative; sentence matching is surfaced
+    separately as a transparent locator aid and is never presented as a
+    calibrated confidence score.
+    """
+    if refused:
+        status = "refused"
+    elif passed is True:
+        status = "passed"
+    elif passed is False:
+        status = "failed"
+    else:
+        status = "unavailable"
+
+    evidence: list[dict[str, Any]] = []
+    for statement in _sentences(str(answer or "")):
+        cited = _CITATION_RE.findall(statement)
+        if not cited:
+            continue
+        claim = re.sub(r"\[[^\]]+\]", "", statement).strip()
+        claim_numbers = _evidence_numbers(claim)
+        claim_terms = set(_normalized_terms(claim))
+        for filename, section in cited:
+            matching_chunks = [
+                chunk for chunk in bundle.chunks
+                if _chunk_label(chunk) == (filename, section)
+            ]
+            candidates: list[tuple[tuple[int, float], str, Any]] = []
+            for chunk in matching_chunks:
+                chunk_text = (
+                    chunk.text if isinstance(chunk, Chunk)
+                    else str(chunk.get("text", ""))
+                )
+                for source_sentence in _support_segments(chunk_text):
+                    source_numbers = _evidence_numbers(source_sentence)
+                    number_match = bool(claim_numbers) and claim_numbers <= source_numbers
+                    source_terms = set(_normalized_terms(source_sentence))
+                    overlap = len(claim_terms & source_terms) / max(1, len(claim_terms))
+                    candidates.append(
+                        ((int(number_match), overlap), source_sentence, chunk)
+                    )
+            best = max(candidates, key=lambda item: item[0]) if candidates else None
+            sentence = best[1] if best else None
+            chunk = best[2] if best else None
+            score = best[0] if best else (0, 0.0)
+            if not chunk:
+                match_status = "source_not_in_retrieved_context"
+            elif claim_numbers and score[0]:
+                match_status = "exact_value_match"
+            elif score[1] >= 0.2:
+                match_status = "text_overlap; review source"
+            else:
+                match_status = "no_exact_sentence_match"
+            metadata = (chunk.metadata or {}) if chunk else {}
+            evidence.append({
+                "document": filename,
+                "section": section,
+                "page": metadata.get("page_number", metadata.get("page")),
+                "answer_sentence": statement,
+                "supporting_sentence": sentence,
+                "match_status": match_status,
+                "source_chunk_id": getattr(chunk, "id", None) if chunk else None,
+            })
+    return {
+        "verification_status": status,
+        "verification_reasons": list(reasons or []),
+        "evidence": evidence,
+    }
 
 
 def _log_verify(ledger, *, passed: bool, refused: bool, reasons: list[str]) -> None:

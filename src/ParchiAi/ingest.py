@@ -7,7 +7,8 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
+from difflib import unified_diff
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -274,6 +275,7 @@ def ingest(
         if isinstance(embedding_price, (int, float)) else "TBD"
     )
     result = {
+        "updated_at": datetime.now(timezone.utc).isoformat(),
         "policy_version": policy_version,
         "collection": _collection_name(policy_version),
         "chunk_count": collection.count(),
@@ -371,6 +373,58 @@ def _changed_sections(
             old_keys[key] -= 1
             changed.append(_section_label(key[0], key[1]))
     return sorted(set(changed))
+
+
+def _changed_rule_details(
+    chunks: list[PolicyChunk], old_records: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Return verbatim old/new chunk text and a unified diff per changed section."""
+    from collections import defaultdict
+
+    old_by_section: dict[tuple[str, str], list[str]] = defaultdict(list)
+    new_by_section: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for record in old_records:
+        metadata = record.get("metadata") or {}
+        key = (
+            str(metadata.get("file") or ""),
+            str(metadata.get("section_number") or ""),
+        )
+        text = str(record.get("text") or "")
+        if text and text not in old_by_section[key]:
+            old_by_section[key].append(text)
+    for chunk in chunks:
+        key = (
+            str(chunk.metadata.get("file") or ""),
+            str(chunk.metadata.get("section_number") or ""),
+        )
+        if chunk.text and chunk.text not in new_by_section[key]:
+            new_by_section[key].append(chunk.text)
+
+    changes = []
+    for file_name, section in sorted(set(old_by_section) | set(new_by_section)):
+        old_text = "\n".join(sorted(old_by_section.get((file_name, section), [])))
+        new_text = "\n".join(sorted(new_by_section.get((file_name, section), [])))
+        if old_text == new_text:
+            continue
+        change_type = (
+            "added" if not old_text else "removed" if not new_text else "modified"
+        )
+        diff = list(unified_diff(
+            old_text.splitlines(),
+            new_text.splitlines(),
+            fromfile="previous",
+            tofile="updated",
+            lineterm="",
+        ))
+        changes.append({
+            "document": file_name,
+            "section": section,
+            "change_type": change_type,
+            "previous_text": old_text,
+            "updated_text": new_text,
+            "diff": diff,
+        })
+    return changes
 
 
 def _append_changelog_version(
@@ -514,6 +568,7 @@ def update_index(
         except Exception:
             source_collection = None
     old_records = _existing_records(source_collection) if source_collection else []
+    rule_changes = _changed_rule_details(chunks, old_records)
 
     # Record a bumped version in the policy corpus before indexing its changelog.
     changelog_added = _append_changelog_version(
@@ -694,6 +749,7 @@ def update_index(
             _section_label(file_name, section)
             for file_name, section in sorted(sections_refreshed)
         ],
+        "rule_changes": rule_changes,
         "cache_entries_invalidated": int(invalidated_count),
         "embedding_tokens": embedding_tokens,
         "embedding_token_source": "estimated",

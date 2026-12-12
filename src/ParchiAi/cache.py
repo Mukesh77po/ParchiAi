@@ -240,6 +240,21 @@ def lookup(scope, query_vec, ledger) -> CacheHit | None:
             # are never surfaced as answers.
             if not isinstance(answer, dict) or answer.get("verified") is not True:
                 continue
+            if isinstance(scope, dict) and scope.get("trust_evidence_required"):
+                meta = answer.get("meta")
+                trust = meta.get("trust_evidence") if isinstance(meta, dict) else None
+                evidence = trust.get("evidence") if isinstance(trust, dict) else None
+                if (
+                    not isinstance(trust, dict)
+                    or trust.get("verification_status") != "passed"
+                    or not isinstance(evidence, list)
+                    or not evidence
+                    or any(
+                        not isinstance(item, dict) or not item.get("supporting_sentence")
+                        for item in evidence
+                    )
+                ):
+                    continue
             # Pre-dependency cache rows cannot be invalidated safely. Keep them
             # on disk for auditability, but never use them as answers.
             if not answer.get("source_chunk_ids"):

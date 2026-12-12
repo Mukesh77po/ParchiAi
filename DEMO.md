@@ -12,7 +12,9 @@ the generated report.
 3. Enter “I’m L3, travelling to Mumbai for 3 nights.” Confirm the turn is saved
    as conversation context.
 4. Ask “What is the hotel cap for an L3 in Mumbai?” Check the cited
-   `[03_accommodation.md §3.2]` answer and the current-turn cost meter.
+   `[03_accommodation.md §3.2]` answer, then expand **Trust Mode** to show the
+   verbatim supporting sentence and verifier status. Confirm the current-turn
+   cost meter and the selected model/reason are visible.
 5. Ask “And meals?” Confirm Mumbai and L3 carry over and the answer cites the
    meal policy section.
 6. Ask “Can I stay an extra night for the weekend?” Confirm the answer states
@@ -20,13 +22,17 @@ the generated report.
 7. Ask “What about pet travel?” Confirm a refusal says the topic is not covered
    in v1.0 and lists nearest policy sections.
 8. Point out the per-turn stage bar, cache badge, escalation badge (when the
-   configured router actually escalates), and placeholder-pricing notice.
+   configured router actually escalates), model-selection reason, and
+   placeholder-pricing notice.
 9. Enable “Compare baseline ↔ optimized” for the current hotel-cap turn. Show
    the normal and shadow costs side by side; shadow does not alter the session
    or cache.
 10. Ask a self-contained hotel-cap paraphrase with the same scoped persona and
     show a cache hit only if the similarity threshold is met.
-11. Open the Evidence tab. Show cost-by-stage, headline values, ablations, and
-    accuracy-by-type from `out/` files; unavailable values should say `TBD`.
+11. Open the Evidence tab. Show Normal AI (`baseline_mid`) versus CodeRed
+    (`optimized`) cost, response time, and tested accuracy; then cost-by-stage,
+    ablations, accuracy-by-type, and the Policy Change Detector's rule diffs.
+    Update details are shown only when a real `update_cost.json` exists; `TBD`
+    is not a successful measurement.
 12. Open `out/cost_report.md` and its limitations. Do not present test-fixture
     rates, FakeLLM scores, or placeholder totals as measured product results.
