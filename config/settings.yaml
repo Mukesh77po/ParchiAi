@@ -184,7 +184,7 @@ profiles:
     compression_tokens: 900
     router: true
     max_output: 400
-  ablations:
+ablations:
   no_tier0: {tier0: false}
   no_cache: {cache: false}
   no_rerank: {rerank: false}
