@@ -15,9 +15,10 @@ This is a development prototype, and the numbers below are **not final product r
 | Measure (40 dev scenarios) | `baseline_mid` | `optimized` |
 |---|---|---|
 | Deterministic answer score | 15% | 30% |
-| Groq token charge | ₹0.7694 ($0.0081) | ₹0.4989 ($0.0053) |
+| Groq token charge | ₹0.7694 ($0.008299) | ₹0.4989 ($0.005381) |
 
-Dollar amounts are converted at an assumed ₹95 = $1.
+USD values are the ledger's provider-priced token totals. INR uses the
+configured ₹92.7024/USD reference rate in `config/pricing.yaml`.
 
 What this does and does not show:
 
