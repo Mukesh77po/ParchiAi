@@ -21,6 +21,39 @@ from ParchiAi.security import (
 from ParchiAi.types import PromptBundle, STAGES, TurnResult
 from ParchiAi.verify import supporting_evidence
 
+_GREETING_RE = re.compile(
+    r"^\s*(?:(?:hi+|hello+|hey(?:\s+there)?|greetings|good\s+"
+    r"(?:morning|afternoon|evening))[\s,!.?]*)+$",
+    re.IGNORECASE,
+)
+_GREETING_WITH_COURTESY_RE = re.compile(
+    r"^\s*(?:hi+|hello+|hey(?:\s+there)?|greetings)[,\s]+"
+    r"(?:how\s+are\s+you(?:\s+doing)?|how(?:'|’)s\s+it\s+going|"
+    r"how\s+are\s+things|what(?:'|’)s\s+up)[\s,!.?]*$",
+    re.IGNORECASE,
+)
+_THANKS_RE = re.compile(
+    r"^\s*(?:thanks|thank you|thanks a lot|thank you so much)[\s!.]*$",
+    re.IGNORECASE,
+)
+
+
+def _smalltalk_reply(message: str) -> str | None:
+    if (
+        _GREETING_RE.fullmatch(message)
+        or _GREETING_WITH_COURTESY_RE.fullmatch(message)
+    ):
+        return (
+            "Hello! I'm doing well, thanks. I can help with reimbursement "
+            "policies such as travel, hotel, and meal claims. What would you like to know?"
+        )
+    if _THANKS_RE.fullmatch(message):
+        return (
+            "You're welcome! Ask me any question about the reimbursement policy "
+            "when you're ready."
+        )
+    return None
+
 
 def _stage_namespace(stages=None):
     if stages is not None:
@@ -121,6 +154,52 @@ def _citations_from_chunks(chunks) -> list[str]:
     return citations
 
 
+def _weekend_hotel_rule(query: str, chunks) -> str | None:
+    """Render the exact weekend lodging rule when the retrieved source contains it."""
+    lowered = query.casefold()
+    if "weekend" not in lowered or not any(
+        term in lowered for term in ("hotel", "accommodation", "lodging", "night")
+    ):
+        return None
+    for chunk in chunks:
+        metadata = chunk.metadata or {}
+        if (
+            metadata.get("file") != "03_accommodation.md"
+            or str(metadata.get("section_number")) != "3.2"
+        ):
+            continue
+        sentences = [
+            sentence.strip()
+            for sentence in re.split(r"(?<=[.!?])\s+", chunk.text.strip())
+            if sentence.strip()
+        ]
+        rule = next(
+            (
+                sentence for sentence in sentences
+                if "weekend night" in sentence.casefold()
+                and "total airfare" in sentence.casefold()
+                and "manager approval before booking" in sentence.casefold()
+            ),
+            None,
+        )
+        if not rule:
+            continue
+        citation = f"[{metadata['file']} §{metadata['section_number']}]"
+        attachment = next(
+            (
+                sentence for sentence in sentences
+                if "airfare comparisons" in sentence.casefold()
+                and "lodging folio" in sentence.casefold()
+            ),
+            None,
+        )
+        answer = f"{rule} {citation}"
+        if attachment:
+            answer += f" {attachment} {citation}"
+        return answer
+    return None
+
+
 def _verify_trace(ledger) -> dict[str, Any] | None:
     for cost in reversed(getattr(ledger, "costs", [])):
         if cost.stage == "verify":
@@ -178,6 +257,27 @@ def _model_display(model_ref: str) -> str:
         details = {}
     provider_model = details.get("model")
     provider = details.get("provider")
+    if provider == "groq" and (
+        os.getenv("PARCHIAI_PROVIDER", "").casefold() == "groq"
+        or not provider_model
+        or str(provider_model).upper() == "TBD"
+    ):
+        model_env = {
+            "small": ("GROQ_SMALL_MODEL", "GROQ_MODEL"),
+            "baseline_frontier": (
+                "GROQ_FRONTIER_MODEL",
+                "GROQ_LARGE_MODEL",
+                "GROQ_MODEL",
+            ),
+        }.get(resolved, ("GROQ_LARGE_MODEL", "GROQ_MODEL"))
+        environment_model = next(
+            (os.getenv(name, "").strip() for name in model_env if os.getenv(name, "").strip()),
+            "",
+        )
+        if environment_model:
+            provider_model = environment_model
+        elif not provider_model or str(provider_model).upper() == "TBD":
+            provider_model = "model ID required"
     if provider_model and provider:
         return f"{provider}/{provider_model}"
     return str(provider_model or model_ref)
@@ -279,11 +379,13 @@ def _result(
     latency_ms: float = 0.0,
     trace: dict[str, Any] | None = None,
     route: str = "llm",
+    include_policy_version: bool = True,
 ) -> TurnResult:
     costs = list(ledger.costs)
     return TurnResult(
-        answer=_append_policy_version(
-            answer, getattr(ledger, "policy_version", "v1.0")
+        answer=(
+            _append_policy_version(answer, getattr(ledger, "policy_version", "v1.0"))
+            if include_policy_version else answer
         ),
         citations=citations,
         entities={key: value for key, value in entities.items() if not key.startswith("_")},
@@ -374,11 +476,13 @@ def _finish_turn(
     *,
     shadow: bool,
     route: str = "llm",
+    append_policy_version: bool = True,
 ) -> tuple[float, float]:
     """Persist, summarize, then finalize so the summary row covers every stage."""
-    answer = _append_policy_version(
-        answer, getattr(ledger, "policy_version", "v1.0")
-    )
+    if append_policy_version:
+        answer = _append_policy_version(
+            answer, getattr(ledger, "policy_version", "v1.0")
+        )
     if not shadow:
         _persist_turn(
             session_id, turn_index, message, answer, entities, citations,
@@ -507,7 +611,15 @@ def _low_confidence_refusal(
             for value in (getattr(verified, "citations", []) or [])
         ]
         if citations:
-            return str(verified.answer), citations
+            answer = str(verified.answer or "")
+            for citation in citations:
+                bracketed = f"[{citation}]"
+                if bracketed not in answer:
+                    if citation in answer:
+                        answer = answer.replace(citation, bracketed, 1)
+                    else:
+                        answer = f"{answer.rstrip()} {bracketed}".strip()
+            return answer, citations
     return _refusal(intent, message, policy_version)
 
 
@@ -624,6 +736,43 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             latency_ms=latency,
             trace={**trace, "route": "security", "verify_outcome": _verify_trace(ledger)},
             route="security",
+        )
+    smalltalk_reply = _smalltalk_reply(str(message))
+    if smalltalk_reply:
+        trace["route"] = "smalltalk"
+        trace["trust_evidence"] = {
+            "verification_status": "not_applicable",
+            "verification_reasons": ["conversational_greeting"],
+            "evidence": [],
+        }
+        trace["model_selection"] = _non_model_selection(
+            "Friendly greeting handled directly; no policy search or model call."
+        )
+        _record_bypass(ledger, "smalltalk")
+        latency, _ = _finish_turn(
+            session_id,
+            turn_index,
+            str(message),
+            smalltalk_reply,
+            entities,
+            [],
+            ledger,
+            started,
+            db_path,
+            shadow=no_persist,
+            route="smalltalk",
+            append_policy_version=False,
+        )
+        return _result(
+            answer=smalltalk_reply,
+            citations=[],
+            entities=entities,
+            ledger=ledger,
+            profile=profile_name,
+            latency_ms=latency,
+            trace=trace,
+            route="smalltalk",
+            include_policy_version=False,
         )
     lowered_message = str(message).casefold()
     explicit_gap = (
@@ -987,6 +1136,70 @@ def run_turn(session_id, message, profile, shadow=False, stages=None) -> TurnRes
             answer=answer, citations=citations, entities=entities, ledger=ledger,
             profile=profile_name, refused=True, latency_ms=latency, trace=trace,
         )
+
+    weekend_answer = _weekend_hotel_rule(raw_query, chunks)
+    if weekend_answer:
+        try:
+            weekend_check = stage_set.verify.check(weekend_answer, bundle, ledger)
+        except Exception:
+            weekend_check = None
+        weekend_citations = list(
+            getattr(weekend_check, "citations", []) or []
+        ) if weekend_check else []
+        if (
+            weekend_check
+            and bool(getattr(weekend_check, "passed", False))
+            and not bool(getattr(weekend_check, "refused", False))
+            and weekend_citations
+        ):
+            answer = _append_profile_notice(
+                str(getattr(weekend_check, "answer", weekend_answer)),
+                profile_notice,
+            )
+            trace.update({
+                "route": "policy_rule",
+                "verify_outcome": {
+                    "passed": True,
+                    "refused": False,
+                    "reasons": list(getattr(weekend_check, "reasons", []) or []),
+                },
+                "trust_evidence": supporting_evidence(
+                    answer, bundle, passed=True,
+                ),
+                "model_selection": _non_model_selection(
+                    "Exact weekend lodging rule quoted from retrieved policy evidence; no model call."
+                ),
+            })
+            ledger.record(
+                "generate",
+                units=0,
+                unit_name="tokens",
+                token_source="n/a",
+                meta={"skipped": True, "reason": "deterministic_policy_rule"},
+            )
+            latency, _ = _finish_turn(
+                session_id,
+                turn_index,
+                raw_query,
+                answer,
+                entities,
+                weekend_citations,
+                ledger,
+                started,
+                db_path,
+                shadow=no_persist,
+                route="policy_rule",
+            )
+            return _result(
+                answer=answer,
+                citations=weekend_citations,
+                entities=entities,
+                ledger=ledger,
+                profile=profile_name,
+                latency_ms=latency,
+                trace=trace,
+                route="policy_rule",
+            )
 
     route_signals = {
         "query_length": len(query),

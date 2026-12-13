@@ -106,11 +106,9 @@ def retrieve(query, policy_version, top_k, ledger):
             "₹7,000 for L3, and ₹10,000 for L4. [03_accommodation.md §3.2]",
             "03_accommodation.md", "3.2", "fake-hotel",
         )][:top_k]
-    return [_chunk(
-        "Use the current Northwind policy and ask for the required business "
-        "details. [00_policy_index.md §0.1]",
-        "00_policy_index.md", "0.1", "fake-general",
-    )][:top_k]
+    # Unknown/non-policy chat must not echo a generic index paragraph as if it
+    # answered the request. The pipeline will fail closed with a coverage refusal.
+    return []
 
 
 def rerank(query, chunks, keep, ledger):
@@ -196,7 +194,11 @@ def check(answer, bundle, ledger):
         ]
         rendered = "; ".join(f"[{citation}]" for citation in citations)
         return VerifyResult(
-            answer=f"Not covered in the current policy (v1.0). Nearest sections: {rendered}.",
+            answer=(
+                "Not covered in the current policy (v1.0). "
+                "I couldn't find this information in the official policy. "
+                f"Nearest sections: {rendered}."
+            ),
             citations=citations,
             refused=True,
             passed=True,

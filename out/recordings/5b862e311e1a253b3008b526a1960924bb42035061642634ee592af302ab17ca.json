@@ -1,0 +1,44 @@
+{
+  "request_hash": "5b862e311e1a253b3008b526a1960924bb42035061642634ee592af302ab17ca",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Summarize persistent reimbursement conversation facts only, in at most 180 tokens."
+      },
+      {
+        "role": "user",
+        "content": "**Conversation Summary (Reimbursement Facts)**  \n\n- **Traveler:** Grade L3, trip to Mumbai, 3 nights.  \n- **Hotel allowance:** Tier‑1 cap ₹7,000 per eligible night. (Policy v1.0, §3.2)  \n- **Meals allowance:** Full‑day per‑diem ₹1,600 per day. (Policy v1.0, §4.1)\nuser: I’m L3, travelling to Mumbai for 3 nights\nassistant: Got it — I’ll use grade L3 and Mumbai for this conversation.\n\nPolicy version used: v1.0.\nuser: What is the hotel cap for an L3 in Mumbai?\nassistant: The hotel reimbursement cap for L3 in Tier-1 is ₹7,000 each eligible night. [03_accommodation.md §3.2]\n\nPolicy version used: v1.0.\nuser: And meals?\nassistant: The full-day meal per diem for L3 in Tier-1 is ₹1,600. [04_meals.md §4.1]\n\nPolicy version used: v1.0.\nuser: Can I stay an extra night for the weekend?\nassistant: A weekend night is allowed only when adding that night lowers the total airfare compared with returning before the weekend, and the employee has manager approval before booking. [03_accommodation.md §3.2] Attach both airfare comparisons and the approval with the lodging folio. [03_accommodation.md §3.2]\n\nPolicy version used: v1.0.\nuser: What about pet travel?\nassistant: Not covered in the current policy (v1.0). I couldn't find this information in the official policy. Closest sections: [02_travel.md §2.1], [11_exceptions.md §11.1].\n\nPolicy version used: v1.0.\nuser: And meals?\nassistant: The full-day meal per diem for L3 in Tier-1 is ₹1,600. [04_meals.md §4.1]\n\nPolicy version used: v1.0."
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 180
+  },
+  "response": {
+    "content": "**Reimbursement Conversation Facts (≤180 tokens)**  \n\n- **Traveler:** Grade L3, trip to Mumbai, 3 nights.  \n- **Hotel allowance:** Tier‑1 cap ₹7,000 per",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 518,
+    "output_tokens": 180,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 518,
+    "completion_tokens": 180,
+    "provider_usage": {
+      "queue_time": 0.159583418,
+      "prompt_tokens": 518,
+      "prompt_time": 0.02189663,
+      "completion_tokens": 180,
+      "completion_time": 0.378929126,
+      "total_tokens": 698,
+      "total_time": 0.400825756,
+      "completion_tokens_details": {
+        "reasoning_tokens": 127
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:46:21.241250+00:00"
+}

@@ -1,0 +1,45 @@
+{
+  "request_hash": "2059e7077b1f5ef0d11fe954624ffb55873263960cda62dc4f6214fc5dbafd6f",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Rewrite the employee's current utterance as one standalone reimbursement-policy question. Use only supplied entity slots. Do not answer it. Return only the question, or an empty string if the intent is unclear."
+      },
+      {
+        "role": "user",
+        "content": "{\"current_utterance\": \"If I resign 8 months after reimbursement, what happens?\", \"resolved_entities\": {\"expense_type\": \"learning\", \"grade\": \"L3\"}}"
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 60,
+    "seed": 2026
+  },
+  "response": {
+    "content": "",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 151,
+    "output_tokens": 60,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 151,
+    "completion_tokens": 60,
+    "provider_usage": {
+      "queue_time": 0.370400123,
+      "prompt_tokens": 151,
+      "prompt_time": 0.006720693,
+      "completion_tokens": 60,
+      "completion_time": 0.124844591,
+      "total_tokens": 211,
+      "total_time": 0.131565284,
+      "completion_tokens_details": {
+        "reasoning_tokens": 58
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:50:46.797888+00:00"
+}

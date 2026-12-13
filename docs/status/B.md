@@ -56,3 +56,48 @@ and remaining integration requests.
 
 See `docs/handoff/B_r3.md` for command outputs, output schemas, and remaining
 final-merge steps.
+
+## Home page and Groq follow-up
+
+- Added an English Home-first workspace with a central question card, starter
+  prompts, compact left navigation, and a right employee-profile/explainer rail.
+  Its product differentiation is described as design intent, not a competitor
+  benchmark.
+- Added the Groq OpenAI-compatible environment path and provider readiness
+  reporting without exposing secrets. Sourced `openai/gpt-oss-120b` list rates
+  from official Groq docs ($0.33/M input, $0.17/M cached input, $0.71/M output);
+  the RBI/FBIL USD-INR reference rate is configured. Local compute, host,
+  ingestion, and remaining benchmark allocations remain TBD, so full product
+  cost is still not reportable.
+- Added clearly labelled INR Groq API cost per turn and over the current
+  five-turn block; a scope note distinguishes it from full product cost.
+- Evidence now auto-refreshes recent provider usage every 10 seconds and shows
+  separate cost-by-model, token-volume, and latency charts plus a per-model call
+  table. It omits cached/Tier-0/Fake answers from provider-call plots.
+- Added privacy-safe `/ledger/usage` aggregates for configured provider model
+  IDs, provider-reported tokens, reportable token charges, route, and latency;
+  raw questions/session IDs are omitted. Unpriced token usage remains visible
+  while its monetary cost is shown as TBD, never zero.
+- Fixed plural “meals” intent carry-over so a hotel-cap follow-up switches to the
+  meal policy, with a deterministic slot-based rewrite for “What about meals?”.
+- Added friendly handling for “Hello, how are you?” and an exact-source,
+  deterministic answer for the weekend hotel rule.
+- Validation: `mingw32-make test` — 162 passed; greeting, hotel-to-meal
+  follow-up, and weekend rule regressions passed.
+- Evidence AppTest passed with no Streamlit exceptions; `py_compile` and
+  `git diff --check` passed.
+- Conversation input now uses Streamlit's native bottom-pinned chat composer;
+  the existing transcript keeps each user question immediately before its answer.
+- Rewrote the README with setup, demo, architecture, evidence caveats, and
+  deployment guidance; it explicitly warns that Render Free cannot persist the
+  app's SQLite/Chroma state.
+- Live R2 development check: restartable Groq gate passed 9/9. Frozen v1
+  retrieval is 38/40 at recall@3 (95%; two misses). Live v1 dev deterministic
+  answer checks were 6/40 baseline_mid and 12/40 optimized; these are far below
+  the 90% bar and are not held-out product accuracy.
+- On those same 40 v1 dev conversations, configured Groq-token charges were
+  ₹0.769376 baseline_mid versus ₹0.498862 optimized (35.2% lower; token-only).
+  Full product cost is still TBD; do not compare this dev subtotal to the R1
+  per-five-turn projection or claim product savings.
+
+See `docs/handoff/B_r4_home_groq.md` for setup and remaining pricing/model review.

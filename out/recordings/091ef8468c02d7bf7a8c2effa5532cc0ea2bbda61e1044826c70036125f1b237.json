@@ -1,0 +1,44 @@
+{
+  "request_hash": "091ef8468c02d7bf7a8c2effa5532cc0ea2bbda61e1044826c70036125f1b237",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Summarize persistent reimbursement conversation facts only, in at most 180 tokens."
+      },
+      {
+        "role": "user",
+        "content": "user: I’m L3, travelling to Mumbai for 3 nights\nassistant: Got it — I’ll use grade L3 and Mumbai for this conversation.\n\nPolicy version used: v1.0.\nuser: What is the hotel cap for an L3 in Mumbai?\nassistant: The hotel reimbursement cap for L3 in Tier-1 is ₹7,000 each eligible night. [03_accommodation.md §3.2]\n\nPolicy version used: v1.0.\nuser: And meals?\nassistant: The full-day meal per diem for L3 in Tier-1 is ₹1,600. [04_meals.md §4.1]\n\nPolicy version used: v1.0."
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 180
+  },
+  "response": {
+    "content": "**Conversation Summary (Reimbursement Facts)**  \n\n- **Traveler:** Grade L3, trip to Mumbai, 3 nights.  \n- **Hotel allowance:** Tier‑1 cap ₹7,000 per eligible night. (Policy v1.0, §3.2)  \n- **Meals allowance:** Full‑day per‑diem ₹1,600 per day. (Policy v1.0, §4.1)  ",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 231,
+    "output_tokens": 176,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 231,
+    "completion_tokens": 176,
+    "provider_usage": {
+      "queue_time": 0.156696319,
+      "prompt_tokens": 231,
+      "prompt_time": 0.00940048,
+      "completion_tokens": 176,
+      "completion_time": 0.374056183,
+      "total_tokens": 407,
+      "total_time": 0.383456663,
+      "completion_tokens_details": {
+        "reasoning_tokens": 74
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:45:57.794616+00:00"
+}

@@ -1,0 +1,44 @@
+{
+  "request_hash": "1391ccb82c5d72a4104155cea1ecc32cd874370f4f98195f912e724cd8686c95",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Rewrite the employee's current utterance as one standalone reimbursement-policy question. Use only supplied entity slots. Do not answer it. Return only the question, or an empty string if the intent is unclear."
+      },
+      {
+        "role": "user",
+        "content": "{\"current_utterance\": \"Can I stay an extra night for the weekend?\", \"resolved_entities\": {\"expense_type\": \"accommodation\", \"city\": \"Mumbai\", \"city_tier\": \"Tier-1\", \"nights\": 3, \"grade\": \"L3\", \"purpose\": \"the weekend\"}}"
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 60
+  },
+  "response": {
+    "content": "",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 180,
+    "output_tokens": 60,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 180,
+    "completion_tokens": 60,
+    "provider_usage": {
+      "queue_time": 0.318341677,
+      "prompt_tokens": 180,
+      "prompt_time": 0.00810935,
+      "completion_tokens": 60,
+      "completion_time": 0.123262127,
+      "total_tokens": 240,
+      "total_time": 0.131371477,
+      "completion_tokens_details": {
+        "reasoning_tokens": 58
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:45:59.535205+00:00"
+}

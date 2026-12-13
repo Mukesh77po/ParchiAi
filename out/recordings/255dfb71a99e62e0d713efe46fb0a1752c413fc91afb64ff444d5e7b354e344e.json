@@ -1,0 +1,45 @@
+{
+  "request_hash": "255dfb71a99e62e0d713efe46fb0a1752c413fc91afb64ff444d5e7b354e344e",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Rewrite the employee's current utterance as one standalone reimbursement-policy question. Use only supplied entity slots. Do not answer it. Return only the question, or an empty string if the intent is unclear."
+      },
+      {
+        "role": "user",
+        "content": "{\"current_utterance\": \"And what if I stay in Pune instead?\", \"resolved_entities\": {\"expense_type\": \"accommodation\", \"city\": \"Pune\", \"city_tier\": \"Tier-2\", \"grade\": \"L3\"}}"
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 60,
+    "seed": 2026
+  },
+  "response": {
+    "content": "",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 166,
+    "output_tokens": 60,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 166,
+    "completion_tokens": 60,
+    "provider_usage": {
+      "queue_time": 0.316026429,
+      "prompt_tokens": 166,
+      "prompt_time": 0.007319357,
+      "completion_tokens": 60,
+      "completion_time": 0.123666304,
+      "total_tokens": 226,
+      "total_time": 0.130985661,
+      "completion_tokens_details": {
+        "reasoning_tokens": 58
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:50:23.623703+00:00"
+}

@@ -1,0 +1,45 @@
+{
+  "request_hash": "118b142292016b208598d2b42b85dc7269fbe0c224a172d8365d0090c274b9a1",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Rewrite the employee's current utterance as one standalone reimbursement-policy question. Use only supplied entity slots. Do not answer it. Return only the question, or an empty string if the intent is unclear."
+      },
+      {
+        "role": "user",
+        "content": "{\"current_utterance\": \"And what is my cap per night?\", \"resolved_entities\": {\"expense_type\": \"accommodation\", \"city\": \"Bengaluru\", \"city_tier\": \"Tier-1\", \"grade\": \"L2\", \"purpose\": \"me\"}}"
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 60,
+    "seed": 2026
+  },
+  "response": {
+    "content": "",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 173,
+    "output_tokens": 60,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 173,
+    "completion_tokens": 60,
+    "provider_usage": {
+      "queue_time": 0.318995658,
+      "prompt_tokens": 173,
+      "prompt_time": 0.006566518,
+      "completion_tokens": 60,
+      "completion_time": 0.125437809,
+      "total_tokens": 233,
+      "total_time": 0.132004327,
+      "completion_tokens_details": {
+        "reasoning_tokens": 58
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:49:10.852234+00:00"
+}

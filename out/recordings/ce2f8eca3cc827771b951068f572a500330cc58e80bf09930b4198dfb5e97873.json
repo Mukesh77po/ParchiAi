@@ -1,0 +1,44 @@
+{
+  "request_hash": "ce2f8eca3cc827771b951068f572a500330cc58e80bf09930b4198dfb5e97873",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Summarize persistent reimbursement conversation facts only, in at most 180 tokens."
+      },
+      {
+        "role": "user",
+        "content": "user: hello\nassistant: Hello! I can help with company reimbursement policies, such as travel, hotel, and meal claims. What would you like to know?\nuser: What is the Tier-1 hotel cap per night for an L3 employee in Bengaluru\nassistant: The hotel reimbursement cap for L3 in Tier-1 is ₹7,000 each eligible night. [03_accommodation.md §3.2]\n\nPolicy version used: v1.0.\nuser: What about meals\nassistant: Not covered in the current policy (v1.0). I couldn't find this information in the official policy. Nearest sections: [03_accommodation.md §3.2]; [11_exceptions.md §11.1].\n\nPolicy version used: v1.0."
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 180
+  },
+  "response": {
+    "content": "- Tier‑1 hotel reimbursement cap for an L3 employee in Bengaluru: **₹7,000 per eligible night** (source: 03_accommodation.md §3.2, policy v1.0).  \n- Meals: **No coverage information found** in the current policy (v1.0);",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 247,
+    "output_tokens": 180,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 247,
+    "completion_tokens": 180,
+    "provider_usage": {
+      "queue_time": 0.369934192,
+      "prompt_tokens": 247,
+      "prompt_time": 0.010811485,
+      "completion_tokens": 180,
+      "completion_time": 0.382828335,
+      "total_tokens": 427,
+      "total_time": 0.39363982,
+      "completion_tokens_details": {
+        "reasoning_tokens": 109
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-12T17:18:10.542602+00:00"
+}

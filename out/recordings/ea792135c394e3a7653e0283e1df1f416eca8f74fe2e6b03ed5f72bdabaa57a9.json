@@ -1,0 +1,44 @@
+{
+  "request_hash": "ea792135c394e3a7653e0283e1df1f416eca8f74fe2e6b03ed5f72bdabaa57a9",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Rewrite the employee's current utterance as one standalone reimbursement-policy question. Use only supplied entity slots. Do not answer it. Return only the question, or an empty string if the intent is unclear."
+      },
+      {
+        "role": "user",
+        "content": "{\"current_utterance\": \"And meals?\", \"resolved_entities\": {\"expense_type\": \"meal\", \"city\": \"Mumbai\", \"city_tier\": \"Tier-1\", \"nights\": 3, \"grade\": \"L3\", \"purpose\": \"the weekend\"}}"
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 60
+  },
+  "response": {
+    "content": "",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 172,
+    "output_tokens": 60,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 172,
+    "completion_tokens": 60,
+    "provider_usage": {
+      "queue_time": 0.287087007,
+      "prompt_tokens": 172,
+      "prompt_time": 0.007822929,
+      "completion_tokens": 60,
+      "completion_time": 0.123757091,
+      "total_tokens": 232,
+      "total_time": 0.13158002,
+      "completion_tokens_details": {
+        "reasoning_tokens": 58
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:38:19.267523+00:00"
+}

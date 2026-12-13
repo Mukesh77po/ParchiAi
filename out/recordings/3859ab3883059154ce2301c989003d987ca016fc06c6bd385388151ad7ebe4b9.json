@@ -1,0 +1,45 @@
+{
+  "request_hash": "3859ab3883059154ce2301c989003d987ca016fc06c6bd385388151ad7ebe4b9",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Rewrite the employee's current utterance as one standalone reimbursement-policy question. Use only supplied entity slots. Do not answer it. Return only the question, or an empty string if the intent is unclear."
+      },
+      {
+        "role": "user",
+        "content": "{\"current_utterance\": \"I have no manager approval yet.\", \"resolved_entities\": {\"expense_type\": \"accommodation\", \"travel_mode\": \"flight\", \"grade\": \"L3\"}}"
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 60,
+    "seed": 2026
+  },
+  "response": {
+    "content": "",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 154,
+    "output_tokens": 60,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 154,
+    "completion_tokens": 60,
+    "provider_usage": {
+      "queue_time": 0.159194324,
+      "prompt_tokens": 154,
+      "prompt_time": 0.006724985,
+      "completion_tokens": 60,
+      "completion_time": 0.124608186,
+      "total_tokens": 214,
+      "total_time": 0.131333171,
+      "completion_tokens_details": {
+        "reasoning_tokens": 58
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:51:08.034381+00:00"
+}

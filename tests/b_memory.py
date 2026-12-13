@@ -31,6 +31,7 @@ def test_entity_carry_over_merge_and_restart_survival(tmp_path):
     assert follow_up["city"] == "Mumbai"
     assert follow_up["city_tier"] == "Tier-1"
     assert follow_up["grade"] == "L3"
+    assert follow_up["expense_type"] == "meal"
     append_turn("carry", "user", "And meals?", resolved_entities=follow_up,
                 db_path=database)
 

@@ -183,6 +183,37 @@ def create_app() -> FastAPI:
         )
         return session
 
+    @app.get("/v1/models")
+    def configured_models():
+        """Expose configured model IDs for local OpenAI-compatible discovery clients."""
+        provider = os.getenv("PARCHIAI_PROVIDER", "groq").casefold()
+        if provider == "groq":
+            candidates = (
+                os.getenv("GROQ_MODEL", ""),
+                os.getenv("GROQ_SMALL_MODEL", ""),
+                os.getenv("GROQ_LARGE_MODEL", ""),
+                os.getenv("GROQ_FRONTIER_MODEL", ""),
+            )
+        else:
+            models = (app.state.pricing or {}).get("models", {})
+            candidates = tuple(
+                value.get("model", "")
+                for value in models.values()
+                if isinstance(value, dict) and value.get("provider") == provider
+            )
+        ids = list(dict.fromkeys(
+            str(model).strip()
+            for model in candidates
+            if str(model).strip() and str(model).strip().upper() != "TBD"
+        ))
+        return {
+            "object": "list",
+            "data": [
+                {"id": model, "object": "model", "created": 0, "owned_by": provider}
+                for model in ids
+            ],
+        }
+
     @app.get("/ledger/summary")
     def ledger_summary():
         database = _ledger_db_path()
@@ -224,14 +255,213 @@ def create_app() -> FastAPI:
             ],
         }
 
+    @app.get("/ledger/usage")
+    def ledger_usage():
+        """Return recent turn-level model usage without transcript or session IDs."""
+        database = _ledger_db_path()
+        pricing_models = (app.state.pricing or {}).get("models", {})
+        groq_model = (
+            os.getenv("GROQ_MODEL")
+            or os.getenv("GROQ_SMALL_MODEL")
+            or os.getenv("GROQ_LARGE_MODEL")
+            or (
+                pricing_models.get("small", {}).get("model")
+                if isinstance(pricing_models.get("small"), dict) else None
+            )
+        )
+        if not groq_model or str(groq_model).upper() == "TBD":
+            groq_model = None
+
+        def configured_model_name(model_ref):
+            """Resolve a ledger model key to its configured provider model ID."""
+            original_ref = str(model_ref or "")
+            alias = original_ref.casefold()
+            if alias in {"small", "optimized", "haiku"}:
+                env_names = ("GROQ_SMALL_MODEL", "GROQ_MODEL")
+            elif alias in {"frontier", "baseline_frontier", "opus"}:
+                env_names = ("GROQ_FRONTIER_MODEL", "GROQ_LARGE_MODEL", "GROQ_MODEL")
+            else:
+                env_names = ("GROQ_LARGE_MODEL", "GROQ_MODEL")
+            configured = next(
+                (os.getenv(name, "").strip() for name in env_names if os.getenv(name, "").strip()),
+                "",
+            )
+            if configured:
+                return configured
+            ref = original_ref
+            visited = set()
+            while ref in pricing_models and ref not in visited:
+                visited.add(ref)
+                details = pricing_models.get(ref)
+                if not isinstance(details, dict):
+                    break
+                if details.get("model") and str(details["model"]).upper() != "TBD":
+                    return str(details["model"])
+                next_ref = details.get("ref")
+                if not next_ref:
+                    break
+                ref = str(next_ref)
+            return ref or "Unknown model"
+
+        def model_token_pricing_available(model_ref):
+            ref = str(model_ref or "")
+            visited = set()
+            details = {}
+            while ref in pricing_models and ref not in visited:
+                visited.add(ref)
+                details = pricing_models.get(ref)
+                if not isinstance(details, dict):
+                    return False
+                next_ref = details.get("ref")
+                if not next_ref:
+                    break
+                ref = str(next_ref)
+            input_rate = details.get("input_per_1m_tokens_usd")
+            output_rate = details.get("output_per_1m_tokens_usd")
+            fx = (app.state.pricing or {}).get("usd_to_inr")
+            return (
+                isinstance(input_rate, (int, float))
+                and isinstance(output_rate, (int, float))
+                and isinstance(fx, (int, float))
+                and float(fx) > 0
+            )
+
+        if not database.exists():
+            return {
+                "provider": os.getenv("PARCHIAI_PROVIDER", "groq"),
+                "provider_label": "Groq",
+                "model": groq_model,
+                "pricing_reportable": not _placeholder_fields(app.state.pricing)[
+                    "placeholder_pricing"
+                ],
+                "turns": [],
+            }
+        model_stages = ("rewrite", "generate", "verify", "context_compress")
+        try:
+            with sqlite3.connect(database) as connection:
+                connection.row_factory = sqlite3.Row
+                summaries = connection.execute(
+                    """SELECT session_id, turn_id, turn_index, profile, route,
+                              latency_ms, created_at
+                       FROM ledger
+                       WHERE shadow = 0 AND stage = ?
+                       ORDER BY created_at DESC
+                       LIMIT 100""",
+                    (SUMMARY_STAGE,),
+                ).fetchall()
+                turns = []
+                for summary in reversed(summaries):
+                    stage_rows = connection.execute(
+                        """SELECT stage, model, input_tokens, output_tokens, cost_inr,
+                                  cost_usd, token_source
+                           FROM ledger
+                           WHERE shadow = 0 AND session_id = ? AND turn_id = ?
+                              AND stage IN (?, ?, ?, ?)""",
+                        (summary["session_id"], summary["turn_id"], *model_stages),
+                    ).fetchall()
+                    provider_rows = [
+                        row for row in stage_rows
+                        if row["token_source"] == "provider"
+                        and (int(row["input_tokens"] or 0) + int(row["output_tokens"] or 0)) > 0
+                    ]
+                    if provider_rows:
+                        groq_cost_inr = sum(float(row["cost_inr"] or 0) for row in provider_rows)
+                        groq_cost_usd = sum(float(row["cost_usd"] or 0) for row in provider_rows)
+                        input_tokens = sum(int(row["input_tokens"] or 0) for row in provider_rows)
+                        output_tokens = sum(int(row["output_tokens"] or 0) for row in provider_rows)
+                        model_groups = {}
+                        for row in provider_rows:
+                            model_name = configured_model_name(row["model"])
+                            group = model_groups.setdefault(model_name, {
+                                "model": model_name,
+                                "calls": 0,
+                                "input_tokens": 0,
+                                "output_tokens": 0,
+                                "cost_inr": 0.0,
+                                "cost_usd": 0.0,
+                                "cost_reportable": True,
+                            })
+                            group["calls"] += 1
+                            group["input_tokens"] += int(row["input_tokens"] or 0)
+                            group["output_tokens"] += int(row["output_tokens"] or 0)
+                            group["cost_inr"] += float(row["cost_inr"] or 0)
+                            group["cost_usd"] += float(row["cost_usd"] or 0)
+                            group["cost_reportable"] = (
+                                group["cost_reportable"]
+                                and model_token_pricing_available(row["model"])
+                                and float(row["cost_usd"] or 0) > 0
+                                and float(row["cost_inr"] or 0) > 0
+                            )
+                        for group in model_groups.values():
+                            if not group["cost_reportable"]:
+                                group["cost_inr"] = None
+                                group["cost_usd"] = None
+                        models_used = sorted(model_groups)
+                        model_usage = list(model_groups.values())
+                        turn_cost_reportable = all(
+                            group["cost_reportable"] for group in model_usage
+                        )
+                    else:
+                        groq_cost_inr = groq_cost_usd = None
+                        input_tokens = output_tokens = 0
+                        models_used = []
+                        model_usage = []
+                        turn_cost_reportable = False
+                    if provider_rows and not turn_cost_reportable:
+                        groq_cost_inr = groq_cost_usd = None
+                    turns.append({
+                        "turn": int(summary["turn_index"]),
+                        "profile": str(summary["profile"]),
+                        "route": str(summary["route"]),
+                        "latency_ms": float(summary["latency_ms"] or 0),
+                        "models": models_used,
+                        "model_usage": model_usage,
+                        "input_tokens": input_tokens,
+                        "output_tokens": output_tokens,
+                        "groq_model_calls": len(provider_rows),
+                        "groq_token_cost_inr": groq_cost_inr,
+                        "groq_token_cost_usd": groq_cost_usd,
+                        "token_cost_reportable": turn_cost_reportable,
+                        "created_at": str(summary["created_at"]),
+                    })
+        except sqlite3.Error as exc:
+            raise HTTPException(status_code=503, detail="Ledger database unavailable") from exc
+        return {
+            "provider": os.getenv("PARCHIAI_PROVIDER", "groq"),
+            "provider_label": "Groq",
+            "model": groq_model,
+            "pricing_reportable": not _placeholder_fields(app.state.pricing)[
+                "placeholder_pricing"
+            ],
+            "token_cost_scope": "Groq provider-reported model tokens only",
+            "cost_scope": "Groq model-token charges only; excludes local and infrastructure allocations.",
+            "turns": turns,
+        }
+
     @app.get("/health")
     def health():
         pricing = app.state.pricing
         placeholder = _placeholder_fields(pricing)
+        provider = os.getenv("PARCHIAI_PROVIDER", "groq").casefold()
+        if provider == "groq":
+            key_configured = bool(os.getenv("GROQ_API_KEY"))
+            model_configured = bool(
+                os.getenv("GROQ_MODEL")
+                or os.getenv("GROQ_SMALL_MODEL")
+                or os.getenv("GROQ_LARGE_MODEL")
+            )
+            provider_ready = key_configured and model_configured
+            provider_label = "Groq"
+        else:
+            provider_ready = False
+            provider_label = provider.title() if provider else "Unconfigured"
         return {
             "status": "ok",
             "profile": os.getenv("PROFILE", "optimized"),
             "stages": os.getenv("STAGES", "real"),
+            "provider": provider,
+            "provider_label": provider_label,
+            "provider_ready": provider_ready,
             "warmup": getattr(app.state, "warmup", {}),
             **placeholder,
         }
