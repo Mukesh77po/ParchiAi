@@ -31,6 +31,29 @@ def test_standalone_first_turn_does_not_call_model(monkeypatch):
     assert calls == []
 
 
+@pytest.mark.parametrize("query", ["What about meals?", "And meals?"])
+def test_meal_followup_expands_from_employee_slots_without_model(monkeypatch, query):
+    calls = []
+    monkeypatch.setattr(rewrite.llm, "chat", lambda *args, **kwargs: calls.append(args))
+    ledger = CaptureLedger()
+    rewritten = rewrite.rewrite(
+        query,
+        {
+            "_turn_count": 2,
+            "expense_type": "meal",
+            "grade": "L3",
+            "city": "Bengaluru",
+            "city_tier": "Tier-1",
+        },
+        ledger,
+    )
+    assert rewritten == "What is the meal per diem for L3 in Bengaluru?"
+    assert calls == []
+    assert ledger.calls[0][0] == "rewrite"
+    assert ledger.calls[0][1]["meta"]["strategy"] == "employee_slots"
+    assert ledger.calls[0][1]["meta"]["model_call"] is False
+
+
 @pytest.mark.parametrize(
     "query,entities",
     [

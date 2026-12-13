@@ -1,0 +1,44 @@
+{
+  "request_hash": "d87a3523f4411eafa06831267c245bda7d79b68cf09e6bc96350cf6975a6f943",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Summarize persistent reimbursement conversation facts only, in at most 180 tokens."
+      },
+      {
+        "role": "user",
+        "content": "**Conversation Summary (Reimbursement Facts)**  \n\n- **Traveler & Trip**: Employee at grade **L3** traveling to **Mumbai** for **3 nights**.  \n- **Hotel Reimbursement**: Policy **v1.0**, Tier‑1 location – hotel cap is **₹7,000 per eligible night** (source: 03_accommodation.md §3.2).  \n- **Meals**: No meal allowance listed in the current policy (v1.0); sections 04\nuser: I’m L3, travelling to Mumbai for 3 nights\nassistant: Got it — I’ll use grade L3 and Mumbai for this conversation.\n\nPolicy version used: v1.0.\nuser: What is the hotel cap for an L3 in Mumbai?\nassistant: The hotel reimbursement cap for L3 in Tier-1 is ₹7,000 each eligible night. [03_accommodation.md §3.2]\n\nPolicy version used: v1.0.\nuser: And meals?\nassistant: Not covered in the current policy (v1.0). I couldn't find this information in the official policy. Nearest sections: [04_meals.md §4.1]; [11_exceptions.md §11.1].\n\nPolicy version used: v1.0.\nuser: Can I stay an extra night for the weekend?\nassistant: A weekend night is allowed only when adding that night lowers the total airfare compared with returning before the weekend, and the employee has manager approval before booking. [03_accommodation.md §3.2] Attach both airfare comparisons and the approval with the lodging folio. [03_accommodation.md §3.2]\n\nPolicy version used: v1.0.\nuser: What about pet travel?\nassistant: Not covered in the current policy (v1.0). I couldn't find this information in the official policy. Closest sections: [02_travel.md §2.1], [11_exceptions.md §11.1].\n\nPolicy version used: v1.0.\nuser: And meals?\nassistant: Not covered in the current policy (v1.0). I couldn't find this information in the official policy. Nearest sections: [04_meals.md §4.1]; [11_exceptions.md §11.1].\n\nPolicy version used: v1.0."
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 180
+  },
+  "response": {
+    "content": "**Reimbursement Facts (v1.0)**  \n- **Employee:** Grade L3  \n- **Trip:** Mumbai, 3 nights (standard stay)  \n- **Hotel cap:** Tier‑1 location – ₹7,000 per eligible night [03_accommodation.md §3.2]  \n- **Meals:** No allowance listed in the current policy [04_meals.md §4.1]  \n- **Extra weekend night:** Allowed only if it reduces total airfare versus returning before the weekend and requires prior manager approval; attach airfare comparison and approval with lodging folio",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 563,
+    "output_tokens": 180,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 563,
+    "completion_tokens": 180,
+    "provider_usage": {
+      "queue_time": 0.315370326,
+      "prompt_tokens": 563,
+      "prompt_time": 0.026702374,
+      "completion_tokens": 180,
+      "completion_time": 0.376278676,
+      "total_tokens": 743,
+      "total_time": 0.40298105,
+      "completion_tokens_details": {
+        "reasoning_tokens": 51
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:39:59.649065+00:00"
+}

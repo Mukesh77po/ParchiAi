@@ -1,0 +1,44 @@
+{
+  "request_hash": "2fa522987e546980610aebab1dedbdbaff51f9f760a1a66cd1c25d8d25493e98",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Rewrite the employee's current utterance as one standalone reimbursement-policy question. Use only supplied entity slots. Do not answer it. Return only the question, or an empty string if the intent is unclear."
+      },
+      {
+        "role": "user",
+        "content": "{\"current_utterance\": \"Can I claim meals on a partial travel day for an L3 employee in Bengaluru?\", \"resolved_entities\": {\"expense_type\": \"meal\", \"city\": \"Bengaluru\", \"city_tier\": \"Tier-1\", \"grade\": \"L3\", \"purpose\": \"an L3 employee in Bengaluru\"}}"
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 60
+  },
+  "response": {
+    "content": "",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 186,
+    "output_tokens": 60,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 186,
+    "completion_tokens": 60,
+    "provider_usage": {
+      "queue_time": 0.369368478,
+      "prompt_tokens": 186,
+      "prompt_time": 0.007044653,
+      "completion_tokens": 60,
+      "completion_time": 0.125174343,
+      "total_tokens": 246,
+      "total_time": 0.132218996,
+      "completion_tokens_details": {
+        "reasoning_tokens": 58
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:04:56.097491+00:00"
+}

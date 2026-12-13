@@ -98,6 +98,90 @@ def test_pipeline_returns_retrieval_rerank_route_and_verify_trace(runtime):
     assert result.trace["retrieved_chunks"][0]["id"] == result.trace["retrieved_ids"][0]
 
 
+def test_greeting_gets_friendly_reply_without_policy_retrieval_or_tbd(runtime):
+    _session("simple-greeting")
+    result = _run("simple-greeting", "hello, hello")
+    assert result.answer.startswith("Hello!")
+    assert "I can help with reimbursement policies" in result.answer
+    assert "hello, hello" not in result.answer.casefold()
+    assert result.citations == []
+    assert result.route == "smalltalk"
+    assert result.trace["model_selection"]["model_ref"] is None
+    assert result.trace["trust_evidence"]["verification_status"] == "not_applicable"
+    stages = {row.stage: row for row in result.stage_costs}
+    assert stages["retrieve"].meta["skipped"] is True
+    assert stages["generate"].meta["skipped"] is True
+    assert "Policy version used:" not in result.answer
+
+
+def test_greeting_with_how_are_you_is_handled_as_smalltalk(runtime):
+    _session("polite-greeting")
+    result = _run("polite-greeting", "Hello, how are you?")
+    assert result.route == "smalltalk"
+    assert result.citations == []
+    assert result.refused is False
+    assert "I'm doing well, thanks." in result.answer
+    assert "Policy version used:" not in result.answer
+    stages = {row.stage: row for row in result.stage_costs}
+    assert stages["retrieve"].meta["skipped"] is True
+    assert stages["generate"].meta["skipped"] is True
+
+
+def test_unrelated_question_is_not_answered_with_generic_company_text(runtime):
+    _session("out-of-domain-question")
+    result = _run(
+        "out-of-domain-question",
+        "Tell me about the company's history?",
+    )
+    assert result.refused is True
+    assert "I couldn't find this information in the official policy." in result.answer
+    assert "According to the supplied policy" not in result.answer
+
+
+@pytest.mark.parametrize("followup", ["What about meals?", "And meals?"])
+def test_meals_plural_followup_switches_from_hotel_to_meal_policy(runtime, followup):
+    session_id = f"hotel-then-meals-{followup.split()[0].casefold()}"
+    _session(session_id)
+    hotel = _run(
+        session_id,
+        "What is the hotel cap for L3 in Bengaluru?",
+    )
+    assert "₹7,000" in hotel.answer
+    assert "[03_accommodation.md §3.2]" in hotel.answer
+
+    meals = _run(session_id, followup)
+    assert meals.entities["expense_type"] == "meal"
+    assert not meals.refused
+    assert "₹1,600" in meals.answer
+    assert "[04_meals.md §4.1]" in meals.answer
+
+
+def test_weekend_hotel_question_quotes_supported_rule_without_groq_retry(runtime):
+    _session("weekend-hotel-rule")
+
+    def unexpected_generate(bundle, model_ref, ledger):
+        pytest.fail("retrieved exact weekend rule should not need a model retry")
+
+    result = pipeline.run_turn(
+        "weekend-hotel-rule",
+        (
+            "A Bengaluru business trip includes an extra hotel night over the weekend. "
+            "Under what condition is that night allowed, and what approval do I need before booking?"
+        ),
+        "optimized",
+        stages=fake_stages(generate_fn=unexpected_generate),
+    )
+
+    assert result.route == "policy_rule"
+    assert result.refused is False
+    assert "lowers the total airfare compared with returning before the weekend" in result.answer
+    assert "manager approval before booking" in result.answer
+    assert result.citations == ["03_accommodation.md §3.2"]
+    assert result.trace["trust_evidence"]["verification_status"] == "passed"
+    generation = next(row for row in result.stage_costs if row.stage == "generate")
+    assert generation.meta["reason"] == "deterministic_policy_rule"
+
+
 def _build_hotel_fact_index(runtime):
     source_chunks = split_policy_file(
         Path("data/policies/v1.0/03_accommodation.md"), policy_version="v1.0"
@@ -153,6 +237,60 @@ def test_tier0_hotel_lookup_is_retrieved_grounded_and_zero_generation_tokens(run
             "SELECT route FROM ledger WHERE session_id='tier0-hotel' AND stage='turn_summary'"
         ).fetchone()
     assert routes[0] == "tier0"
+
+
+def test_tier0_expands_grounded_elliptical_meal_followup(runtime):
+    source_chunks = split_policy_file(
+        Path("data/policies/v1.0/04_meals.md"), policy_version="v1.0"
+    )
+    build_policy_facts(
+        source_chunks,
+        policy_version="v1.0",
+        db_path=runtime / "policy_facts.sqlite",
+    )
+    fact = lookup_policy_fact(
+        "meal_per_diem",
+        {"city_tier": "tier_1", "grade": "L3"},
+        "v1.0",
+        db_path=runtime / "policy_facts.sqlite",
+    )
+    source = next(chunk for chunk in source_chunks if chunk.id == fact["chunk_id"])
+    session_id = "tier0-meal-followup"
+    _session(session_id, grade="L3", city="Bengaluru")
+    prior_question = "What is the hotel cap for L3 in Bengaluru?"
+    prior_entities = memory.update_entities(
+        session_id,
+        prior_question,
+        profile={"grade": "L3"},
+        db_path=runtime / "sessions.sqlite",
+    )
+    memory.append_turn(
+        session_id,
+        "user",
+        prior_question,
+        resolved_entities=prior_entities,
+        db_path=runtime / "sessions.sqlite",
+    )
+    memory.append_turn(
+        session_id,
+        "assistant",
+        "The hotel cap is ₹7,000 per night.",
+        resolved_entities=prior_entities,
+        db_path=runtime / "sessions.sqlite",
+    )
+
+    result = pipeline.run_turn(
+        session_id,
+        "And meals?",
+        "optimized",
+        stages=fake_stages(retrieve_fn=_retriever_for_chunk(source)),
+    )
+
+    assert result.route == "tier0"
+    assert "₹1,600" in result.answer
+    assert result.citations == ["04_meals.md §4.1"]
+    generate = next(row for row in result.stage_costs if row.stage == "generate")
+    assert generate.input_tokens == generate.output_tokens == 0
 
 
 @pytest.mark.parametrize(
@@ -243,7 +381,10 @@ def test_low_confidence_signals_are_passed_to_verifier(runtime):
         observed.update(bundle.meta)
         ledger.record("verify", units=0, unit_name="checks", token_source="n/a")
         return SimpleNamespace(
-            answer="Not covered in the current policy (v1.0). [04_meals.md §4.1]",
+            answer=(
+                "Not covered in the current policy (v1.0). "
+                "Closest sections: 04_meals.md §4.1"
+            ),
             citations=["04_meals.md §4.1"],
             refused=True,
             passed=True,
@@ -260,6 +401,7 @@ def test_low_confidence_signals_are_passed_to_verifier(runtime):
         ),
     )
     assert result.refused
+    assert "[04_meals.md §4.1]" in result.answer
     assert observed["low_confidence"] is True
     assert observed["retrieve_low_confidence"] is True
     assert observed["nearest_sections"] == [

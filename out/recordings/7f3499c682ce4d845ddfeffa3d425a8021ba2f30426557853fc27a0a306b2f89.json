@@ -1,0 +1,44 @@
+{
+  "request_hash": "7f3499c682ce4d845ddfeffa3d425a8021ba2f30426557853fc27a0a306b2f89",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Rewrite the employee's current utterance as one standalone reimbursement-policy question. Use only supplied entity slots. Do not answer it. Return only the question, or an empty string if the intent is unclear."
+      },
+      {
+        "role": "user",
+        "content": "{\"current_utterance\": \"What is our parental leave duration?\", \"resolved_entities\": {\"expense_type\": \"accommodation\", \"city\": \"Hyderabad\", \"city_tier\": \"Tier-2\", \"amount_inr\": 5000, \"grade\": \"L3\", \"purpose\": \"L3 in Bengaluru\"}}"
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 60
+  },
+  "response": {
+    "content": "",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 182,
+    "output_tokens": 60,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 182,
+    "completion_tokens": 60,
+    "provider_usage": {
+      "queue_time": 0.369221176,
+      "prompt_tokens": 182,
+      "prompt_time": 0.00837091,
+      "completion_tokens": 60,
+      "completion_time": 0.124660037,
+      "total_tokens": 242,
+      "total_time": 0.133030947,
+      "completion_tokens_details": {
+        "reasoning_tokens": 58
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:24:03.491863+00:00"
+}

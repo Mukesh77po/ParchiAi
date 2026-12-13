@@ -110,6 +110,12 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--llm", choices=("fake", "live", "replay"), default="fake")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=ROOT / "out" / "gate_check.json",
+        help="write the result here instead of replacing out/gate_check.json",
+    )
     args = parser.parse_args()
     outcomes: list[bool] = []
     with tempfile.TemporaryDirectory(prefix="parchia-gate-") as temporary:
@@ -247,7 +253,7 @@ def main() -> int:
         "cost_usd": "TBD" if args.llm == "fake" else None,
         "cost_reportable": False if args.llm == "fake" else "requires pricing audit",
     }
-    output = ROOT / "out" / "gate_check.json"
+    output = args.output
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Gate result: {sum(outcomes)}/{len(outcomes)} checks passed")

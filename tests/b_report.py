@@ -16,7 +16,7 @@ def test_report_emits_tbd_without_measurement_files(tmp_path):
     report, writeup = build_report(output, tmp_path)
 
     assert "Five-turn conversation cost" in report
-    assert "| baseline_mid | anthropic/claude-sonnet-5-5 | TBD | TBD |" in report
+    assert "| baseline_mid | groq/openai/gpt-oss-120b | TBD | TBD |" in report
     assert "Five-turn optimized conversation:** TBD" in report
     assert "TBD" in report
     assert "TBD" in writeup

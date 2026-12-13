@@ -19,6 +19,12 @@ _LOOKUP_RE = re.compile(
     r"\b(cap|limit|maximum|rate|per diem|how much|amount|what is|what's)\b",
     re.IGNORECASE,
 )
+_ELLIPTICAL_LOOKUP_RE = re.compile(
+    r"^\s*(?:(?:and\s+)?(?:what|how)\s+about|and)\s+(?:the\s+)?"
+    r"(?:meals?|food|dinner|lunch|breakfast|per[\s-]?diem|"
+    r"hotels?|accommodation|lodging|rooms?)\s*[?.!]*$",
+    re.IGNORECASE,
+)
 _TIER_RE = re.compile(r"([123])")
 _TOPIC_TERMS = {
     "hotel_cap_per_night": ("hotel", "accommodation", "lodging", "nightly"),
@@ -60,7 +66,11 @@ def _is_pure_lookup(
     entities: dict[str, Any],
     missing_slots: list[str],
 ) -> str | None:
-    if missing_slots or _CONDITION_RE.search(message) or not _LOOKUP_RE.search(message):
+    lookup_signal = (
+        _LOOKUP_RE.search(message)
+        or _ELLIPTICAL_LOOKUP_RE.fullmatch(message)
+    )
+    if missing_slots or _CONDITION_RE.search(message) or not lookup_signal:
         return None
     candidates = _topic_candidates(message, intent)
     if len(candidates) != 1:

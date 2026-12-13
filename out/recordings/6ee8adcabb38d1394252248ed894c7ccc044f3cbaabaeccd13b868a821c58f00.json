@@ -1,0 +1,45 @@
+{
+  "request_hash": "6ee8adcabb38d1394252248ed894c7ccc044f3cbaabaeccd13b868a821c58f00",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Rewrite the employee's current utterance as one standalone reimbursement-policy question. Use only supplied entity slots. Do not answer it. Return only the question, or an empty string if the intent is unclear."
+      },
+      {
+        "role": "user",
+        "content": "{\"current_utterance\": \"For an L4 in Tier-3, what nightly lodging maximum applies?\", \"resolved_entities\": {\"expense_type\": \"accommodation\", \"city\": \"Tier\", \"city_tier\": \"Tier-3\", \"grade\": \"L4\", \"purpose\": \"an L4 in Tier-3, what nightly lodging maximum applies\"}}"
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 60,
+    "seed": 2026
+  },
+  "response": {
+    "content": "",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 189,
+    "output_tokens": 60,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 189,
+    "completion_tokens": 60,
+    "provider_usage": {
+      "queue_time": 0.316938375,
+      "prompt_tokens": 189,
+      "prompt_time": 0.007428203,
+      "completion_tokens": 60,
+      "completion_time": 0.123620269,
+      "total_tokens": 249,
+      "total_time": 0.131048472,
+      "completion_tokens_details": {
+        "reasoning_tokens": 58
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:49:30.316930+00:00"
+}

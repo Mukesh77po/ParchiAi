@@ -1,0 +1,44 @@
+{
+  "request_hash": "23e68013a4ad7ece400aac58d266fab46323db12ee165ee6d2c66770666e753e",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Summarize persistent reimbursement conversation facts only, in at most 180 tokens."
+      },
+      {
+        "role": "user",
+        "content": "user: I’m L3, travelling to Mumbai for 3 nights\nassistant: Got it — I’ll use grade L3 and Mumbai for this conversation.\n\nPolicy version used: v1.0.\nuser: What is the hotel cap for an L3 in Mumbai?\nassistant: The hotel reimbursement cap for L3 in Tier-1 is ₹7,000 each eligible night. [03_accommodation.md §3.2]\n\nPolicy version used: v1.0.\nuser: And meals?\nassistant: Not covered in the current policy (v1.0). I couldn't find this information in the official policy. Nearest sections: [04_meals.md §4.1]; [11_exceptions.md §11.1].\n\nPolicy version used: v1.0."
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 180
+  },
+  "response": {
+    "content": "**Conversation Summary (Reimbursement Facts)**  \n\n- **Traveler & Trip**: Employee at grade **L3** traveling to **Mumbai** for **3 nights**.  \n- **Hotel Reimbursement**: Policy **v1.0**, Tier‑1 location – hotel cap is **₹7,000 per eligible night** (source: 03_accommodation.md §3.2).  \n- **Meals**: No meal allowance listed in the current policy (v1.0); sections 04",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 248,
+    "output_tokens": 180,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 248,
+    "completion_tokens": 180,
+    "provider_usage": {
+      "queue_time": 0.318820409,
+      "prompt_tokens": 248,
+      "prompt_time": 0.011903067,
+      "completion_tokens": 180,
+      "completion_time": 0.375650484,
+      "total_tokens": 428,
+      "total_time": 0.387553551,
+      "completion_tokens_details": {
+        "reasoning_tokens": 70
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:39:33.483604+00:00"
+}

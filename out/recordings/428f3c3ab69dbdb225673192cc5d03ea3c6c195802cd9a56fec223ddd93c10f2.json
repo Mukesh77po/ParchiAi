@@ -1,0 +1,44 @@
+{
+  "request_hash": "428f3c3ab69dbdb225673192cc5d03ea3c6c195802cd9a56fec223ddd93c10f2",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Summarize persistent reimbursement conversation facts only, in at most 180 tokens."
+      },
+      {
+        "role": "user",
+        "content": "user: I?m L3, travelling to Mumbai for 3 nights\nassistant: Trip context saved.\nuser: What is the hotel cap for an L3 in Mumbai?\nuser: And meals?\nassistant: Not covered in the current policy (v1.0). I couldn't find this information in the official policy. Nearest sections: [04_meals.md §4.1]; [11_exceptions.md §11.1].\n\nPolicy version used: v1.0.\nassistant: The cap is ?7,000 [03_accommodation.md ?3.2]."
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 180
+  },
+  "response": {
+    "content": "- User role: L3 employee  \n- Destination: Mumbai, India  \n- Trip length: 3 nights  \n- Hotel accommodation cap: ₹7,000 per night (per [03_accommodation.md §3.2])  \n- Meal",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 207,
+    "output_tokens": 180,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 207,
+    "completion_tokens": 180,
+    "provider_usage": {
+      "queue_time": 0.164277968,
+      "prompt_tokens": 207,
+      "prompt_time": 0.029604139,
+      "completion_tokens": 180,
+      "completion_time": 0.372458931,
+      "total_tokens": 387,
+      "total_time": 0.40206307,
+      "completion_tokens_details": {
+        "reasoning_tokens": 121
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:43:07.439820+00:00"
+}

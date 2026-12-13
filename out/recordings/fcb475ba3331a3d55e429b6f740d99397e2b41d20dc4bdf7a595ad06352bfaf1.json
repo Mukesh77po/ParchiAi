@@ -1,0 +1,44 @@
+{
+  "request_hash": "fcb475ba3331a3d55e429b6f740d99397e2b41d20dc4bdf7a595ad06352bfaf1",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Summarize persistent reimbursement conversation facts only, in at most 180 tokens."
+      },
+      {
+        "role": "user",
+        "content": "- User’s travel profile: Grade L3, destination Mumbai, duration 3 nights.  \n- Queries:  \n  1. Hotel per‑night cap for an L3 employee in Mumbai.  \n  2. Meal allowance for an L3 employee in Mumbai.  \n- Assistant response (policy v1.0): Both items are not covered in the current policy; no specific hotel or meal caps were found. Closest relevant sections referenced were 03_accommodation.md §3.2, 04_meals.md §4.\nuser: I’m L3, travelling to Mumbai for 3 nights\nassistant: Got it — I’ll use grade L3 and Mumbai for this conversation.\n\nPolicy version used: v1.0.\nuser: What is the hotel cap for an L3 in Mumbai?\nassistant: Not covered in the current policy (v1.0). I couldn't find this information in the official policy. Closest sections: 03_accommodation.md §3.2, 11_exceptions.md §11.1.\n\nPolicy version used: v1.0.\nuser: And meals?\nassistant: Not covered in the current policy (v1.0). I couldn't find this information in the official policy. Closest sections: 04_meals.md §4.1, 11_exceptions.md §11.1.\n\nPolicy version used: v1.0.\nuser: Can I stay an extra night for the weekend?\nassistant: Not covered in the current policy (v1.0). I couldn't find this information in the official policy. Closest sections: 03_accommodation.md §3.2, 11_exceptions.md §11.1.\n\nPolicy version used: v1.0.\nuser: What about pet travel?\nassistant: Not covered in the current policy (v1.0). I couldn't find this information in the official policy. Closest sections: 02_travel.md §2.1, 11_exceptions.md §11.1.\n\nPolicy version used: v1.0.\nuser: And meals?\nassistant: Not covered in the current policy (v1.0). I couldn't find this information in the official policy. Closest sections: 04_meals.md §4.1, 11_exceptions.md §11.1.\n\nPolicy version used: v1.0."
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 180
+  },
+  "response": {
+    "content": "**Conversation Summary (≤180 tokens)**  \n\n- **User profile:** Grade L3, destination Mumbai, trip length 3 nights.  \n- **Queries & assistant’s consistent response (policy v1.0):**  \n  1. **Hotel per‑night cap:** Not covered; no specific cap found. Referenced 03_accommodation.md §3.2, 11_ex",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 575,
+    "output_tokens": 180,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 575,
+    "completion_tokens": 180,
+    "provider_usage": {
+      "queue_time": 0.37037565,
+      "prompt_tokens": 575,
+      "prompt_time": 0.028986892,
+      "completion_tokens": 180,
+      "completion_time": 0.378654498,
+      "total_tokens": 755,
+      "total_time": 0.40764139,
+      "completion_tokens_details": {
+        "reasoning_tokens": 87
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:37:00.605882+00:00"
+}

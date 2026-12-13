@@ -1,0 +1,44 @@
+{
+  "request_hash": "36504d28fdd3935ad617a7992a637dd00b5f9a79957c7284ef4f2e68c189402f",
+  "request": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Rewrite the employee's current utterance as one standalone reimbursement-policy question. Use only supplied entity slots. Do not answer it. Return only the question, or an empty string if the intent is unclear."
+      },
+      {
+        "role": "user",
+        "content": "{\"current_utterance\": \"What is the hotel cap for an L3 in Mumbai?\", \"resolved_entities\": {\"expense_type\": \"accommodation\", \"city\": \"Mumbai\", \"city_tier\": \"Tier-1\", \"nights\": 3, \"grade\": \"L3\", \"purpose\": \"an L3 in Mumbai\"}}"
+      }
+    ],
+    "temperature": 0.0,
+    "max_tokens": 60
+  },
+  "response": {
+    "content": "",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "input_tokens": 185,
+    "output_tokens": 60,
+    "cached_input_tokens": 0,
+    "prompt_tokens": 185,
+    "completion_tokens": 60,
+    "provider_usage": {
+      "queue_time": 0.318713491,
+      "prompt_tokens": 185,
+      "prompt_time": 0.007833919,
+      "completion_tokens": 60,
+      "completion_time": 0.12491625,
+      "total_tokens": 245,
+      "total_time": 0.132750169,
+      "completion_tokens_details": {
+        "reasoning_tokens": 58
+      }
+    }
+  },
+  "token_source": "provider",
+  "recorded_at": "2026-12-13T07:36:34.541240+00:00"
+}

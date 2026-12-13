@@ -219,7 +219,7 @@ def extract_entities(message: str) -> dict[str, Any]:
     lowered = message.casefold()
     intent_patterns = (
         ("accommodation", r"\b(hotel|accommodation|lodging|room|stay|nightly)\b"),
-        ("meal", r"\b(meal|food|dinner|lunch|breakfast|per diem)\b"),
+        ("meal", r"\b(meals?|food|dinner|lunch|breakfast|per[\s-]?diem)\b"),
         ("medical", r"\b(medical|opd|dental|vision|prescription)\b"),
         ("learning", r"\b(certification|course|learning|training)\b"),
         ("relocation", r"\b(relocation|moving|move to)\b"),
