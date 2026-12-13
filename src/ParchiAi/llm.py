@@ -100,8 +100,18 @@ def _model_config(model_ref: str | dict[str, Any] | None) -> tuple[str, dict[str
     """Resolve a model alias to provider settings without requiring credentials."""
     if isinstance(model_ref, dict):
         config = dict(model_ref)
+        ref = str(config.get("ref") or "large")
+        provider_override = os.getenv("PARCHIAI_PROVIDER", "").casefold()
+        if provider_override == "groq" and not config.get("provider"):
+            model = _provider_model_name(ref, config)
+            config.update({"provider": "groq", "model": model})
+            return model, config
         return str(config.get("model") or config.get("ref") or ""), config
     ref = str(model_ref or "large")
+    provider_override = os.getenv("PARCHIAI_PROVIDER", "").casefold()
+    if provider_override == "groq":
+        model = _provider_model_name(ref)
+        return model, {"provider": "groq", "model": model}
     try:
         models = load_pricing(enforce=False).get("models", {})
         key = ref
@@ -113,6 +123,11 @@ def _model_config(model_ref: str | dict[str, Any] | None) -> tuple[str, dict[str
             key = str(models[key]["ref"])
         details = models.get(key, {})
         config = dict(details) if isinstance(details, dict) else {}
+        provider = str(config.get("provider") or "").casefold()
+        if provider == "groq":
+            model = _provider_model_name(ref, config)
+            config.update({"provider": "groq", "model": model})
+            return model, config
         configured_model = config.get("model")
         if configured_model and str(configured_model).upper() != "TBD":
             return str(configured_model), config
@@ -123,6 +138,32 @@ def _model_config(model_ref: str | dict[str, Any] | None) -> tuple[str, dict[str
     except (OSError, ValueError):
         return (ref if ref not in {"small", "large", "baseline_mid",
                                   "baseline_frontier", "judge"} else ""), {}
+
+
+def _provider_model_name(
+    model_ref: str,
+    config: dict[str, Any] | None = None,
+) -> str:
+    """Resolve a Groq model ID from local environment settings."""
+    alias = model_ref.casefold()
+    if alias in {"small", "optimized", "haiku"}:
+        env_names = ("GROQ_SMALL_MODEL", "GROQ_MODEL")
+    elif alias in {"frontier", "baseline_frontier", "opus"}:
+        env_names = (
+            "GROQ_FRONTIER_MODEL",
+            "GROQ_LARGE_MODEL",
+            "GROQ_MODEL",
+        )
+    else:
+        env_names = ("GROQ_LARGE_MODEL", "GROQ_MODEL")
+    configured = next((os.getenv(name, "").strip() for name in env_names if os.getenv(name, "").strip()), "")
+    if configured:
+        return configured
+    model = (config or {}).get("model")
+    config_provider = str((config or {}).get("provider") or "").casefold()
+    if model and config_provider == "groq" and str(model).upper() != "TBD":
+        return str(model)
+    return ""
 
 
 def _normalize_usage(
@@ -281,6 +322,10 @@ class LLMClient:
     def _provider_auth(self, provider: str) -> tuple[str, str, dict[str, str]]:
         defaults = {
             "openai": (os.getenv("OPENAI_BASE_URL", ""), os.getenv("OPENAI_API_KEY", "")),
+            "groq": (
+                os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
+                os.getenv("GROQ_API_KEY", ""),
+            ),
             "anthropic": (
                 os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com/v1"),
                 os.getenv("ANTHROPIC_API_KEY", ""),
@@ -300,6 +345,7 @@ class LLMClient:
         api_key = self.api_key if self.api_key is not None else env_key
         env_names = {
             "openai": ("OPENAI_BASE_URL", "OPENAI_API_KEY"),
+            "groq": ("GROQ_BASE_URL", "GROQ_API_KEY"),
             "anthropic": ("ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY"),
             "gemini": ("GEMINI_BASE_URL", "GEMINI_API_KEY"),
         }
@@ -308,7 +354,7 @@ class LLMClient:
         if not api_key:
             raise ValueError(f"{env_names[provider][1]} must be configured for live model calls")
         headers = {"Content-Type": "application/json"}
-        if provider == "openai":
+        if provider in {"openai", "groq"}:
             headers["Authorization"] = f"Bearer {api_key}"
         elif provider == "anthropic":
             headers.update({"x-api-key": api_key, "anthropic-version": "2026-10-21"})

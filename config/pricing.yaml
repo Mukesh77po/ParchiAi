@@ -1,57 +1,46 @@
-# Official list-price sources checked 2026-12-12. Account availability is not
-# verified. Rates that could not be verified exactly remain TBD and block reports.
-retrieved_from: "Anthropic model pages and Gemini Developer API pricing (sources below)"
-retrieved_on: "2026-12-12"
+# Groq GPT-OSS 120B list rates from the official model page.
+# FX and local/infrastructure allocations remain TBD and block product reports.
+retrieved_from: "https://console.groq.com/docs/model/openai/gpt-oss-120b; https://console.groq.com/docs/models"
+retrieved_on: "2026-12-13"
 currency: INR
 # Fixed by the team for Prompt 6; not an observed price or a tuning target.
 cost_budget_inr: 1.00
-usd_to_inr: TBD
-usd_to_inr_retrieved_from: TBD
-usd_to_inr_retrieved_on: "2026-12-12"
-baseline_model_rationale: "Requested Round 4 ladder; account availability pending confirmation."
+usd_to_inr: 92.7024
+usd_to_inr_retrieved_from: "https://www.rbi.org.in/ (FBIL USD/INR reference rate, 2026-12-11, 1:00pm)"
+usd_to_inr_retrieved_on: "2026-12-11"
+baseline_model_rationale: "User selected Groq openai/gpt-oss-120b; no comparative savings claim until a full paired evaluation."
 models:
   small:
-    provider: anthropic
-    model: claude-haiku-5-5
-    account_confirmed: false
-    input_per_1m_tokens_usd: TBD
-    output_per_1m_tokens_usd: TBD
-    cached_input_per_1m_tokens_usd: TBD
-    retrieved_from: "https://platform.claude.com/docs/en/models/haiku-5-5/overview"
-    retrieved_on: "2026-12-12"
-    max_context: 1000000
-    reasoning:
-      thinking:
-        type: disabled
+    provider: groq
+    model: openai/gpt-oss-120b
+    account_confirmed: true
+    input_per_1m_tokens_usd: 0.33
+    output_per_1m_tokens_usd: 0.71
+    cached_input_per_1m_tokens_usd: 0.17
+    retrieved_from: "https://console.groq.com/docs/model/openai/gpt-oss-120b"
+    retrieved_on: "2026-12-13"
+    max_context: 131072
   large:
-    provider: anthropic
-    model: claude-sonnet-5-5
-    account_confirmed: false
-    input_per_1m_tokens_usd: 2.0
-    output_per_1m_tokens_usd: 10.0
-    cached_input_per_1m_tokens_usd: 0.1
-    retrieved_from: "https://platform.claude.com/docs/en/models/sonnet-5-5/overview; https://platform.claude.com/docs/en/about-claude/pricing"
-    retrieved_on: "2026-12-12"
-    max_context: 1000000
-    reasoning:
-      thinking:
-        type: between_tools
+    provider: groq
+    model: openai/gpt-oss-120b
+    account_confirmed: true
+    input_per_1m_tokens_usd: 0.33
+    output_per_1m_tokens_usd: 0.71
+    cached_input_per_1m_tokens_usd: 0.17
+    retrieved_from: "https://console.groq.com/docs/model/openai/gpt-oss-120b"
+    retrieved_on: "2026-12-13"
+    max_context: 131072
   baseline_mid:
     ref: large
   baseline_frontier:
-    provider: anthropic
-    model: claude-opus-5-5
+    provider: groq
+    model: TBD
     account_confirmed: false
-    input_per_1m_tokens_usd: 4.0
-    output_per_1m_tokens_usd: 20.0
-    cached_input_per_1m_tokens_usd: 0.2
-    retrieved_from: "https://platform.claude.com/docs/en/models/opus-5-5/overview; https://platform.claude.com/docs/en/about-claude/pricing"
-    retrieved_on: "2026-12-12"
-    max_context: 1000000
-    reasoning:
-      thinking:
-        type: adaptive
-      effort: low
+    input_per_1m_tokens_usd: TBD
+    output_per_1m_tokens_usd: TBD
+    retrieved_from: "TBD — frontier baseline model not selected"
+    retrieved_on: "2026-12-13"
+    max_context: TBD
   judge:
     provider: gemini
     model: gemini-3.8-flash
